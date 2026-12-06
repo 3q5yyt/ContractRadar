@@ -68,6 +68,7 @@ struct Index {
   @State showAllClauses: boolean = false;
   @State elapsedSeconds: number = 0;
   @State loggedIn: boolean = false;
+  @State sessionChecked: boolean = false;
   @State currentUser: UserAccount = { id: 0, username: '', nickname: '', phone: '' };
   @State authMode: string = 'login';
   @State loginUsername: string = '';
@@ -132,6 +133,7 @@ struct Index {
       this.currentUser = { id: 0, username: '', nickname: '', phone: '' };
       this.history = [];
     }
+    this.sessionChecked = true;
   }
 
   async handleLogin(): Promise<void> {
@@ -148,6 +150,7 @@ struct Index {
       this.profileNickname = user.nickname;
       this.profilePhone = user.phone;
       this.loginPassword = '';
+      this.screen = AppScreen.Home;
       this.loadHistory();
       promptAction.showToast({ message: '登录成功' });
     } catch (error) {
@@ -173,6 +176,7 @@ struct Index {
       this.profilePhone = user.phone;
       this.registerPassword = '';
       this.authMode = 'login';
+      this.screen = AppScreen.Home;
       this.loadHistory();
       promptAction.showToast({ message: '注册成功' });
     } catch (error) {
@@ -197,6 +201,7 @@ struct Index {
     this.registerNickname = '';
     this.registerPhone = '';
     this.history = [];
+    this.screen = AppScreen.Home;
     promptAction.showToast({ message: '已退出登录' });
   }
 
@@ -505,29 +510,101 @@ struct Index {
 
   build() {
     Column() {
-      if (this.screen === AppScreen.Home) {
-        this.HomeScreen()
-      } else if (this.screen === AppScreen.Analysis) {
-        this.AnalysisScreen()
-      } else if (this.screen === AppScreen.Risk) {
-        this.RiskScreen()
-      } else if (this.screen === AppScreen.Revision) {
-        this.RevisionScreen()
-      } else if (this.screen === AppScreen.Diff) {
-        this.DiffScreen()
-      } else if (this.screen === AppScreen.Negotiation) {
-        this.NegotiationScreen()
-      } else if (this.screen === AppScreen.Report) {
-        this.ReportScreen()
-      } else if (this.screen === AppScreen.Profile) {
-        this.ProfileScreen()
+      if (!this.sessionChecked) {
+        this.SessionLoadingScreen()
+      } else if (!this.loggedIn) {
+        this.AuthGateScreen()
       } else {
-        this.HistoryScreen()
-      }
+        if (this.screen === AppScreen.Home) {
+          this.HomeScreen()
+        } else if (this.screen === AppScreen.Analysis) {
+          this.AnalysisScreen()
+        } else if (this.screen === AppScreen.Risk) {
+          this.RiskScreen()
+        } else if (this.screen === AppScreen.Revision) {
+          this.RevisionScreen()
+        } else if (this.screen === AppScreen.Diff) {
+          this.DiffScreen()
+        } else if (this.screen === AppScreen.Negotiation) {
+          this.NegotiationScreen()
+        } else if (this.screen === AppScreen.Report) {
+          this.ReportScreen()
+        } else if (this.screen === AppScreen.Profile) {
+          this.ProfileScreen()
+        } else {
+          this.HistoryScreen()
+        }
 
-      if (this.screen === AppScreen.Home || this.screen === AppScreen.History || this.screen === AppScreen.Profile) {
-        this.BottomNav()
+        if (this.screen === AppScreen.Home || this.screen === AppScreen.History ||
+          this.screen === AppScreen.Profile) {
+          this.BottomNav()
+        }
       }
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(COLOR_BG)
+  }
+
+  @Builder
+  SessionLoadingScreen() {
+    Column() {
+      Text('合同雷达')
+        .fontSize(31)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(COLOR_NAVY)
+      Text('签前 3 分钟，看清租房合同')
+        .fontSize(13)
+        .fontColor(COLOR_SECONDARY)
+        .margin({ top: 8 })
+      LoadingProgress()
+        .width(28)
+        .height(28)
+        .color(COLOR_NAVY)
+        .margin({ top: 20 })
+      Text('正在恢复登录状态')
+        .fontSize(11)
+        .fontColor(COLOR_MUTED)
+        .margin({ top: 10 })
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(COLOR_BG)
+  }
+
+  @Builder
+  AuthGateScreen() {
+    Column() {
+      Column() {
+        Text('合同雷达')
+          .fontSize(32)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(COLOR_NAVY)
+        Text('签前 3 分钟，看清租房合同')
+          .fontSize(14)
+          .fontColor(COLOR_SECONDARY)
+          .margin({ top: 8 })
+        Text('登录后进入首页，开始合同风险审查')
+          .fontSize(12)
+          .fontColor(COLOR_MUTED)
+          .margin({ top: 6 })
+      }
+      .width('100%')
+      .padding({ left: 26, right: 26, top: 52, bottom: 10 })
+      .alignItems(HorizontalAlign.Start)
+
+      Scroll() {
+        Column() {
+          this.AuthCard()
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 16, bottom: 32 })
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
     }
     .width('100%')
     .height('100%')

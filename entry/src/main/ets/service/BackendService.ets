@@ -126,8 +126,8 @@ export class BackendService {
         method: method,
         header: header,
         expectDataType: http.HttpDataType.STRING,
-        connectTimeout: 15000,
-        readTimeout: 20000
+        connectTimeout: 8000,
+        readTimeout: 15000
       };
       if (body.length > 0) {
         options.extraData = body;
