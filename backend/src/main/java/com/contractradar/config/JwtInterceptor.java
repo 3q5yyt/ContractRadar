@@ -30,6 +30,10 @@ public class JwtInterceptor implements HandlerInterceptor {
         }
         try {
             DecodedJWT jwt = jwtService.verify(header.substring(7));
+            if (!"ADMIN".equals(jwt.getClaim("role").asString())) {
+                writeUnauthorized(response, "请使用管理员账号登录");
+                return false;
+            }
             request.setAttribute("adminUsername", jwt.getSubject());
             return true;
         } catch (Exception e) {

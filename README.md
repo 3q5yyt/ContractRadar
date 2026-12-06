@@ -3,12 +3,12 @@
 面向毕业租房场景的合同风险审查系统，包含三部分：
 
 - **HarmonyOS 客户端**：注册登录、个人信息、合同导入、风险分析、条款解释、建议修订版、合同对比、谈判助手、报告导出、历史记录。
-- **Spring Boot 后端**：管理员登录、用户管理、合同模板、风险规则、法条库、分析记录与反馈、统计看板，以及客户端模板/法条/反馈接口。
+- **Spring Boot 后端**：管理员登录、用户管理、合同模板、风险规则、法条库、分析记录与反馈、统计看板，以及客户端认证、资料、历史、模板和法条接口。
 - **Vue 3 管理端**：登录、数据看板、五类管理页面。
 
 客户端使用内置标准合同，支持 DeepSeek 真实 AI 分析和本地分析降级，适合在 DevEco Studio 模拟器上完成 5–7 分钟演示。
 
-客户端账号保存在本机 preferences 中，默认账号：`student01 / 123456`，也可以直接在“我的”里注册新账号。
+客户端账号、个人资料和审查历史保存在后端数据库（默认 H2，可切换 MySQL），通过 JWT 鉴权。默认账号：`student01 / 123456`，也可以直接在“我的”里注册新账号。
 
 ## 目录结构
 
@@ -19,16 +19,18 @@ ContractRadar/
 │   └── ets/
 │       ├── common/Theme.ets          颜色、风险等级、评分色
 │       ├── config/AiConfig.ets       AI API 配置
-│       ├── data/SampleData.ets       样例合同、风险点、法条库
+│       ├── config/BackendConfig.ets  后端地址配置
+│       ├── data/SampleData.ets       标准合同、风险点、法条库
 │       ├── model/Models.ets          数据模型
 │       ├── pages/Index.ets           客户端页面与交互
 │       ├── service/
 │       │   ├── AiService.ets         AI 分析（DeepSeek + 本地降级）
+│       │   ├── BackendService.ets    后端 HTTP 接口
 │       │   ├── ClipboardService.ets  剪贴板
 │       │   ├── DiffService.ets       文本差异对比
-│       │   ├── HistoryService.ets    历史记录持久化
+│       │   ├── HistoryService.ets    后端历史记录
 │       │   ├── ReportService.ets     报告生成
-│       │   └── UserService.ets       本地账号与会话
+│       │   └── UserService.ets       后端登录会话
 │       └── entryability/EntryAbility.ets
 ├── backend/                          Spring Boot 后端
 │   ├── src/main/java/com/contractradar/
@@ -105,11 +107,16 @@ MySQL 配置：
 
 ### 4. 运行鸿蒙客户端
 
-1. 打开 DevEco Studio，`File > Open` 选择 `ContractRadar` 目录。
-2. 等待同步完成。
-3. `File > Project Structure > Signing Configs`，勾选 `Automatically generate signature`，登录华为开发者账号。
-4. 选择 Phone 模拟器，点击 Run。
-5. 首页点击“开始审查”。
+客户端需要后端保持运行，模拟器通过 `10.0.2.2:8080` 访问宿主机后端。
+
+1. 先启动后端（见本节第 1 步）。
+2. 打开 DevEco Studio，`File > Open` 选择 `ContractRadar` 目录。
+3. 等待同步完成。
+4. `File > Project Structure > Signing Configs`，勾选 `Automatically generate signature`，登录华为开发者账号。
+5. 选择 Phone 模拟器，点击 Run。
+6. 在“我的”中登录，默认账号 `student01 / 123456`，然后回到首页点击“开始审查”。
+
+后端地址在 `entry/src/main/ets/config/BackendConfig.ets`。真机调试时把 `10.0.2.2` 改成电脑局域网 IP。
 
 命令行构建：
 
@@ -173,14 +180,23 @@ GET    /api/admin/feedback
 PUT    /api/admin/feedback/{id}/status
 ```
 
-客户端接口（不需要管理员 token）：
+客户端接口：
 
 ```text
-GET  /api/client/templates
-GET  /api/client/laws?keyword=
-GET  /api/client/analyses?userId=
-POST /api/client/feedback
+POST   /api/client/auth/register
+POST   /api/client/auth/login
+GET    /api/client/auth/me         需要客户端 token
+PUT    /api/client/profile         需要客户端 token
+GET    /api/client/templates       公开
+GET    /api/client/laws?keyword=   公开
+GET    /api/client/analyses        需要客户端 token，仅返回当前用户记录
+GET    /api/client/analyses/{id}   需要客户端 token，仅返回当前用户记录
+POST   /api/client/analyses        需要客户端 token，保存分析记录
+DELETE /api/client/analyses        需要客户端 token，清空当前用户记录
+POST   /api/client/feedback        需要客户端 token
 ```
+
+客户端 token 通过 `Authorization: Bearer <token>` 传递，账号和历史记录按用户隔离。
 
 ## AI 配置
 
@@ -202,7 +218,7 @@ export class AiConfig {
 
 ## 5–7 分钟客户端演示
 
-1. **0:00–0:30 首页**：介绍“签前 3 分钟，看清租房合同”，点击“开始审查”。
+1. **0:00–0:30 登录并进入首页**：在“我的”登录 `student01 / 123456`，介绍“签前 3 分钟，看清租房合同”，点击“开始审查”。
 2. **0:30–2:00 合同分析**：风险分、风险分布、风险条款；点开“提前退租押金不退”。
 3. **2:00–2:30 条款解释**：返回分析页，展开条款，点一条无风险条款展示解释。
 4. **2:30–3:40 建议修订版 + 对比**：接受 3–4 条建议，生成对比，展示差异和风险分下降。
@@ -214,17 +230,18 @@ export class AiConfig {
 
 ## 当前限制
 
-- 鸿蒙客户端当前直接调用 DeepSeek；后端已提供客户端模板/法条/反馈接口，但客户端尚未全部切换到后端，后续可统一走后端代理。
+- 客户端账号、资料和分析历史已经走后端；合同模板/法条仍使用客户端内置数据。
+- AI 分析仍由客户端直接调用 DeepSeek，Key 配置在 `AiConfig.ets`，后续可改为后端代理以隐藏 Key。
 - 合同导入以内置标准合同为主，未实现 PDF/图片 OCR。
 - 报告导出为文本/Markdown，不是 PDF。
-- 客户端账号和历史记录保存在本机 preferences，没有云端同步，也未接入后端用户体系。
 - 客户端底部导航为“首页 / 历史 / 我的”，登录、注册和个人信息在“我的”中。
 - 法条库是内置的小型集合，不是完整法律数据库。
 - MySQL 模式需要本机或 Docker 中的 MySQL 8.0；默认 H2 模式无需额外安装。
 
 ## 后续可做
 
-- 客户端接入后端 `/api/client/*`，把 AI 调用和 API Key 移到后端。
+- 把 AI 调用和 API Key 移到后端，客户端只访问 `/api/client/*`。
+- 合同模板、法条库改为从后端加载。
 - 增加劳动合同、装修合同模板。
 - 报告导出 PDF / 长图。
 - 接入真实文件解析（PDF / 图片 OCR）。

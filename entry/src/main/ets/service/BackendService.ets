@@ -1,0 +1,159 @@
+import { http } from '@kit.NetworkKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { BackendConfig } from '../config/BackendConfig';
+import { AnalysisResult, UserAccount } from '../model/Models';
+
+const LOG_TAG: string = 'CR_API';
+
+interface ApiEnvelope<T> {
+  code: number;
+  message: string;
+  data: T;
+}
+
+export interface ClientSessionData {
+  token: string;
+  user: UserAccount;
+}
+
+export interface BackendAnalysisRecord {
+  id: number;
+  userId: number;
+  contractName: string;
+  overallScore: number;
+  highCount: number;
+  mediumCount: number;
+  lowCount: number;
+  summary: string;
+  source: string;
+  resultJson: string;
+  createdAt: string;
+}
+
+export class BackendService {
+  static async login(username: string, password: string): Promise<ClientSessionData> {
+    const body: string = JSON.stringify({ username: username, password: password });
+    const text: string = await BackendService.request('/api/client/auth/login', http.RequestMethod.POST, '', body);
+    const envelope: ApiEnvelope<ClientSessionData> = JSON.parse(text) as ApiEnvelope<ClientSessionData>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data;
+  }
+
+  static async register(username: string, password: string, nickname: string,
+                        phone: string): Promise<ClientSessionData> {
+    const body: string = JSON.stringify({
+      username: username,
+      password: password,
+      nickname: nickname,
+      phone: phone
+    });
+    const text: string = await BackendService.request('/api/client/auth/register',
+      http.RequestMethod.POST, '', body);
+    const envelope: ApiEnvelope<ClientSessionData> = JSON.parse(text) as ApiEnvelope<ClientSessionData>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data;
+  }
+
+  static async me(token: string): Promise<UserAccount> {
+    const text: string = await BackendService.request('/api/client/auth/me', http.RequestMethod.GET, token, '');
+    const envelope: ApiEnvelope<UserAccount> = JSON.parse(text) as ApiEnvelope<UserAccount>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data;
+  }
+
+  static async updateProfile(token: string, nickname: string, phone: string): Promise<UserAccount> {
+    const body: string = JSON.stringify({ nickname: nickname, phone: phone });
+    const text: string = await BackendService.request('/api/client/profile', http.RequestMethod.PUT, token, body);
+    const envelope: ApiEnvelope<UserAccount> = JSON.parse(text) as ApiEnvelope<UserAccount>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data;
+  }
+
+  static async listAnalyses(token: string): Promise<BackendAnalysisRecord[]> {
+    const text: string = await BackendService.request('/api/client/analyses', http.RequestMethod.GET, token, '');
+    const envelope: ApiEnvelope<BackendAnalysisRecord[]> =
+      JSON.parse(text) as ApiEnvelope<BackendAnalysisRecord[]>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data;
+  }
+
+  static async saveAnalysis(token: string, analysis: AnalysisResult): Promise<BackendAnalysisRecord> {
+    const body: string = JSON.stringify({
+      contractName: analysis.contractName,
+      overallScore: analysis.overallScore,
+      highCount: analysis.highCount,
+      mediumCount: analysis.mediumCount,
+      lowCount: analysis.lowCount,
+      summary: analysis.summary,
+      source: analysis.source,
+      resultJson: JSON.stringify(analysis)
+    });
+    const text: string = await BackendService.request('/api/client/analyses',
+      http.RequestMethod.POST, token, body);
+    const envelope: ApiEnvelope<BackendAnalysisRecord> =
+      JSON.parse(text) as ApiEnvelope<BackendAnalysisRecord>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data;
+  }
+
+  static async clearAnalyses(token: string): Promise<void> {
+    await BackendService.request('/api/client/analyses', http.RequestMethod.DELETE, token, '');
+  }
+
+  private static async request(path: string, method: http.RequestMethod,
+                               token: string, body: string): Promise<string> {
+    const httpRequest = http.createHttp();
+    try {
+      const header: Record<string, string> = {
+        'Content-Type': 'application/json'
+      };
+      if (token.length > 0) {
+        header['Authorization'] = 'Bearer ' + token;
+      }
+      const options: http.HttpRequestOptions = {
+        method: method,
+        header: header,
+        expectDataType: http.HttpDataType.STRING,
+        connectTimeout: 15000,
+        readTimeout: 20000
+      };
+      if (body.length > 0) {
+        options.extraData = body;
+      }
+      const url: string = BackendConfig.BASE_URL + path;
+      hilog.info(0x0000, LOG_TAG, 'request %{public}s %{public}s', method.toString(), url);
+      const response = await httpRequest.request(url, options);
+      const text: string = response.result as string;
+      if (response.responseCode !== 200) {
+        throw new Error(BackendService.errorMessage(text, response.responseCode));
+      }
+      return text;
+    } finally {
+      httpRequest.destroy();
+    }
+  }
+
+  private static errorMessage(text: string, status: number): string {
+    try {
+      const envelope: ApiEnvelope<string> = JSON.parse(text) as ApiEnvelope<string>;
+      if (envelope.message !== undefined && envelope.message.length > 0) {
+        return envelope.message;
+      }
+    } catch (error) {
+      // 非 JSON 响应时返回 HTTP 状态。
+    }
+    return '请求失败（HTTP ' + status.toString() + '）';
+  }
+}

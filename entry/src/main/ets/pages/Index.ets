@@ -54,18 +54,6 @@ enum AppScreen {
   Profile
 }
 
-function nowText(): string {
-  const date = new Date();
-  const pad = (value: number): string => {
-    if (value < 10) {
-      return '0' + value.toString();
-    }
-    return value.toString();
-  };
-  return date.getFullYear().toString() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
-    ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
-}
-
 @Entry
 @Component
 struct Index {
@@ -80,7 +68,7 @@ struct Index {
   @State showAllClauses: boolean = false;
   @State elapsedSeconds: number = 0;
   @State loggedIn: boolean = false;
-  @State currentUser: UserAccount = { username: '', passwordHash: '', nickname: '', phone: '' };
+  @State currentUser: UserAccount = { id: 0, username: '', nickname: '', phone: '' };
   @State authMode: string = 'login';
   @State loginUsername: string = '';
   @State loginPassword: string = '';
@@ -95,7 +83,6 @@ struct Index {
   private diffScroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
-    this.loadHistory();
     this.loadSession();
   }
 
@@ -119,8 +106,16 @@ struct Index {
   }
 
   async loadHistory(): Promise<void> {
-    const context = getContext(this) as common.UIAbilityContext;
-    this.history = await HistoryService.load(context);
+    if (!this.loggedIn) {
+      this.history = [];
+      return;
+    }
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      this.history = await HistoryService.load(context);
+    } catch (error) {
+      promptAction.showToast({ message: '历史记录加载失败：' + (error as Error).message });
+    }
   }
 
   async loadSession(): Promise<void> {
@@ -131,6 +126,11 @@ struct Index {
       this.loggedIn = true;
       this.profileNickname = user.nickname;
       this.profilePhone = user.phone;
+      await this.loadHistory();
+    } else {
+      this.loggedIn = false;
+      this.currentUser = { id: 0, username: '', nickname: '', phone: '' };
+      this.history = [];
     }
   }
 
@@ -148,6 +148,7 @@ struct Index {
       this.profileNickname = user.nickname;
       this.profilePhone = user.phone;
       this.loginPassword = '';
+      this.loadHistory();
       promptAction.showToast({ message: '登录成功' });
     } catch (error) {
       promptAction.showToast({ message: (error as Error).message });
@@ -172,6 +173,7 @@ struct Index {
       this.profilePhone = user.phone;
       this.registerPassword = '';
       this.authMode = 'login';
+      this.loadHistory();
       promptAction.showToast({ message: '注册成功' });
     } catch (error) {
       promptAction.showToast({ message: (error as Error).message });
@@ -184,9 +186,17 @@ struct Index {
     const context = getContext(this) as common.UIAbilityContext;
     await UserService.logout(context);
     this.loggedIn = false;
-    this.currentUser = { username: '', passwordHash: '', nickname: '', phone: '' };
+    this.currentUser = { id: 0, username: '', nickname: '', phone: '' };
     this.profileNickname = '';
     this.profilePhone = '';
+    this.authMode = 'login';
+    this.loginUsername = '';
+    this.loginPassword = '';
+    this.registerUsername = '';
+    this.registerPassword = '';
+    this.registerNickname = '';
+    this.registerPhone = '';
+    this.history = [];
     promptAction.showToast({ message: '已退出登录' });
   }
 
@@ -197,9 +207,11 @@ struct Index {
     }
     try {
       const context = getContext(this) as common.UIAbilityContext;
-      const user = await UserService.updateProfile(context, this.currentUser.username,
+      const user = await UserService.updateProfile(context,
         this.profileNickname.trim(), this.profilePhone.trim());
       this.currentUser = user;
+      this.profileNickname = user.nickname;
+      this.profilePhone = user.phone;
       promptAction.showToast({ message: '个人信息已保存' });
     } catch (error) {
       promptAction.showToast({ message: (error as Error).message });
@@ -217,30 +229,29 @@ struct Index {
   }
 
   async saveHistory(): Promise<void> {
-    const record: HistoryRecord = {
-      id: Date.now().toString(),
-      contractName: this.analysis.contractName,
-      analyzedAt: nowText(),
-      score: this.analysis.overallScore,
-      highCount: this.analysis.highCount,
-      mediumCount: this.analysis.mediumCount,
-      lowCount: this.analysis.lowCount
-    };
-    const next: HistoryRecord[] = [record];
-    for (const item of this.history) {
-      if (item.id !== record.id) {
-        next.push(item);
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const record: HistoryRecord = await HistoryService.save(context, this.analysis);
+      const next: HistoryRecord[] = [record];
+      for (const item of this.history) {
+        if (item.id !== record.id) {
+          next.push(item);
+        }
       }
+      this.history = next.slice(0, 20);
+    } catch (error) {
+      promptAction.showToast({ message: '分析记录保存失败：' + (error as Error).message });
     }
-    this.history = next.slice(0, 20);
-    const context = getContext(this) as common.UIAbilityContext;
-    await HistoryService.save(context, this.history);
   }
 
   async clearHistory(): Promise<void> {
-    this.history = [];
-    const context = getContext(this) as common.UIAbilityContext;
-    await HistoryService.clear(context);
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      await HistoryService.clear(context);
+      this.history = [];
+    } catch (error) {
+      promptAction.showToast({ message: '清空历史失败：' + (error as Error).message });
+    }
   }
 
   showUsage(): void {
@@ -257,6 +268,11 @@ struct Index {
   }
 
   startAnalysis(): void {
+    if (!this.loggedIn) {
+      promptAction.showToast({ message: '请先登录后开始审查' });
+      this.screen = AppScreen.Profile;
+      return;
+    }
     this.acceptedRiskIds = [];
     this.analyzing = true;
     this.screen = AppScreen.Analysis;
@@ -272,6 +288,32 @@ struct Index {
       this.analyzing = false;
       this.saveHistory();
     });
+  }
+
+  openHistory(record: HistoryRecord): void {
+    try {
+      this.analysis = JSON.parse(record.resultJson) as AnalysisResult;
+    } catch (error) {
+      this.analysis = this.buildHistoryAnalysis(record);
+    }
+    this.acceptedRiskIds = [];
+    this.screen = AppScreen.Analysis;
+  }
+
+  buildHistoryAnalysis(record: HistoryRecord): AnalysisResult {
+    return {
+      contractId: '',
+      contractName: record.contractName,
+      analyzedAt: record.analyzedAt,
+      source: record.source,
+      overallScore: record.score,
+      highCount: record.highCount,
+      mediumCount: record.mediumCount,
+      lowCount: record.lowCount,
+      summary: record.summary,
+      categoryScores: [],
+      risks: []
+    };
   }
 
   back(): void {
@@ -1816,7 +1858,20 @@ struct Index {
       this.TopBar('历史记录', false)
       Scroll() {
         Column() {
-          if (this.history.length === 0) {
+          if (!this.loggedIn) {
+            this.EmptyState('登录后查看历史记录', '历史记录保存在服务器，并按账号隔离')
+            Button('去登录')
+              .width('100%')
+              .height(44)
+              .fontSize(13)
+              .fontColor('#FFFFFF')
+              .backgroundColor(COLOR_NAVY)
+              .borderRadius(22)
+              .margin({ top: 12 })
+              .onClick(() => {
+                this.screen = AppScreen.Profile;
+              })
+          } else if (this.history.length === 0) {
             this.EmptyState('还没有分析记录', '分析一份合同后，记录会保存在这里')
             Button('开始审查')
               .width('100%')
@@ -1842,7 +1897,9 @@ struct Index {
                     .fontColor(this.getHistoryScoreColor(record))
                 }
                 .width('100%')
-                Text(record.analyzedAt + '  ·  高 ' + record.highCount.toString() + ' / 中 ' + record.mediumCount.toString())
+                Text(record.analyzedAt + '  ·  高 ' + record.highCount.toString() +
+                  ' / 中 ' + record.mediumCount.toString() +
+                  '  ·  ' + (record.source === 'api' ? 'AI 分析' : '本地分析'))
                   .fontSize(11)
                   .fontColor(COLOR_SECONDARY)
                   .margin({ top: 6 })
@@ -1853,11 +1910,7 @@ struct Index {
               .borderRadius(14)
               .margin({ top: 10 })
               .alignItems(HorizontalAlign.Start)
-              .onClick(() => {
-                this.analysis = SAMPLE_ANALYSIS;
-                this.acceptedRiskIds = [];
-                this.screen = AppScreen.Analysis;
-              })
+              .onClick(() => this.openHistory(record))
             }, (record: HistoryRecord) => record.id)
 
             Button('清空历史')
@@ -1921,7 +1974,7 @@ struct Index {
         .fontSize(24)
         .fontWeight(FontWeight.Bold)
         .fontColor(COLOR_TEXT)
-      Text('登录后可保存个人信息和合同审查记录。')
+      Text('登录后，账号、个人资料和审查记录保存在服务器。')
         .fontSize(13)
         .fontColor(COLOR_SECONDARY)
         .margin({ top: 6 })

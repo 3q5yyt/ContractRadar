@@ -1,39 +1,66 @@
-import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
-import { HistoryRecord } from '../model/Models';
+import { AnalysisResult, HistoryRecord } from '../model/Models';
+import { BackendAnalysisRecord, BackendService } from './BackendService';
+import { UserService } from './UserService';
 
-const STORE_NAME: string = 'contract_radar_history';
-const RECORDS_KEY: string = 'records';
+function formatTime(value: string): string {
+  if (value.length === 0) {
+    return '';
+  }
+  const text: string = value.replace('T', ' ');
+  if (text.length >= 16) {
+    return text.substring(0, 16);
+  }
+  return text;
+}
+
+function toHistoryRecord(record: BackendAnalysisRecord): HistoryRecord {
+  return {
+    id: record.id.toString(),
+    contractName: record.contractName,
+    analyzedAt: formatTime(record.createdAt),
+    score: record.overallScore,
+    highCount: record.highCount,
+    mediumCount: record.mediumCount,
+    lowCount: record.lowCount,
+    source: record.source,
+    summary: record.summary,
+    resultJson: record.resultJson
+  };
+}
 
 export class HistoryService {
   static async load(context: common.UIAbilityContext): Promise<HistoryRecord[]> {
-    try {
-      const store = await preferences.getPreferences(context, STORE_NAME);
-      const value = await store.get(RECORDS_KEY, '[]');
-      const jsonText: string = value as string;
-      return JSON.parse(jsonText) as HistoryRecord[];
-    } catch (error) {
+    const token: string = await UserService.getToken(context);
+    if (token.length === 0) {
       return [];
     }
+    const records: BackendAnalysisRecord[] = await BackendService.listAnalyses(token);
+    const result: HistoryRecord[] = [];
+    for (const record of records) {
+      // 初始化数据没有保存完整风险明细，不在客户端历史中展示，避免打开后内容与分数不一致。
+      if (record.resultJson === undefined || record.resultJson.length === 0 || record.resultJson === '{}') {
+        continue;
+      }
+      result.push(toHistoryRecord(record));
+    }
+    return result;
   }
 
-  static async save(context: common.UIAbilityContext, records: HistoryRecord[]): Promise<void> {
-    try {
-      const store = await preferences.getPreferences(context, STORE_NAME);
-      await store.put(RECORDS_KEY, JSON.stringify(records));
-      await store.flush();
-    } catch (error) {
-      // Demo 环境忽略持久化异常，内存中的历史记录仍然可用。
+  static async save(context: common.UIAbilityContext, analysis: AnalysisResult): Promise<HistoryRecord> {
+    const token: string = await UserService.getToken(context);
+    if (token.length === 0) {
+      throw new Error('请先登录');
     }
+    const record: BackendAnalysisRecord = await BackendService.saveAnalysis(token, analysis);
+    return toHistoryRecord(record);
   }
 
   static async clear(context: common.UIAbilityContext): Promise<void> {
-    try {
-      const store = await preferences.getPreferences(context, STORE_NAME);
-      await store.delete(RECORDS_KEY);
-      await store.flush();
-    } catch (error) {
-      // 忽略。
+    const token: string = await UserService.getToken(context);
+    if (token.length === 0) {
+      return;
     }
+    await BackendService.clearAnalyses(token);
   }
 }

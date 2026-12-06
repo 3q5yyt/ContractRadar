@@ -1,0 +1,94 @@
+package com.contractradar.controller;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.contractradar.auth.JwtService;
+import com.contractradar.common.ApiResponse;
+import com.contractradar.common.BizException;
+import com.contractradar.dto.ClientLoginResponse;
+import com.contractradar.dto.ClientRegisterRequest;
+import com.contractradar.dto.LoginRequest;
+import com.contractradar.dto.ProfileUpdateRequest;
+import com.contractradar.entity.AppUser;
+import com.contractradar.mapper.AppUserMapper;
+import jakarta.validation.Valid;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDateTime;
+
+@RestController
+@RequestMapping("/api/client")
+public class ClientAuthController {
+
+    private final AppUserMapper appUserMapper;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+
+    public ClientAuthController(AppUserMapper appUserMapper,
+                                PasswordEncoder passwordEncoder,
+                                JwtService jwtService) {
+        this.appUserMapper = appUserMapper;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+    }
+
+    @PostMapping("/auth/register")
+    public ApiResponse<ClientLoginResponse> register(@Valid @RequestBody ClientRegisterRequest request) {
+        String username = request.username().trim();
+        if (username.length() < 3) {
+            throw new BizException("用户名至少 3 个字符");
+        }
+        Long count = appUserMapper.selectCount(
+                Wrappers.<AppUser>lambdaQuery().eq(AppUser::getUsername, username));
+        if (count != null && count > 0) {
+            throw new BizException("用户名已存在");
+        }
+
+        AppUser user = new AppUser();
+        user.setUsername(username);
+        user.setPassword(passwordEncoder.encode(request.password()));
+        user.setNickname(StringUtils.hasText(request.nickname()) ? request.nickname().trim() : username);
+        user.setPhone(StringUtils.hasText(request.phone()) ? request.phone().trim() : "");
+        user.setStatus(1);
+        user.setCreatedAt(LocalDateTime.now());
+        appUserMapper.insert(user);
+
+        String token = jwtService.createToken(user.getUsername(), "USER");
+        return ApiResponse.ok(new ClientLoginResponse(token, user));
+    }
+
+    @PostMapping("/auth/login")
+    public ApiResponse<ClientLoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        AppUser user = appUserMapper.selectOne(
+                Wrappers.<AppUser>lambdaQuery().eq(AppUser::getUsername, request.username().trim()));
+        if (user == null || !passwordEncoder.matches(request.password(), user.getPassword())) {
+            throw new BizException("用户名或密码错误");
+        }
+        if (user.getStatus() != null && user.getStatus() == 0) {
+            throw new BizException("账号已停用");
+        }
+        String token = jwtService.createToken(user.getUsername(), "USER");
+        return ApiResponse.ok(new ClientLoginResponse(token, user));
+    }
+
+    @GetMapping("/auth/me")
+    public ApiResponse<AppUser> me(@RequestAttribute("appUser") AppUser user) {
+        return ApiResponse.ok(user);
+    }
+
+    @PutMapping("/profile")
+    public ApiResponse<AppUser> updateProfile(@RequestAttribute("appUser") AppUser user,
+                                              @Valid @RequestBody ProfileUpdateRequest request) {
+        user.setNickname(request.nickname().trim());
+        user.setPhone(StringUtils.hasText(request.phone()) ? request.phone().trim() : "");
+        appUserMapper.updateById(user);
+        return ApiResponse.ok(user);
+    }
+}

@@ -3,8 +3,11 @@ package com.contractradar.controller;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.contractradar.common.ApiResponse;
+import com.contractradar.common.BizException;
+import com.contractradar.dto.AnalysisCreateRequest;
 import com.contractradar.dto.FeedbackRequest;
 import com.contractradar.entity.AnalysisRecord;
+import com.contractradar.entity.AppUser;
 import com.contractradar.entity.ContractTemplate;
 import com.contractradar.entity.Feedback;
 import com.contractradar.entity.LawArticle;
@@ -14,8 +17,11 @@ import com.contractradar.mapper.FeedbackMapper;
 import com.contractradar.mapper.LawArticleMapper;
 import jakarta.validation.Valid;
 import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -66,20 +72,60 @@ public class ClientController {
     }
 
     @GetMapping("/analyses")
-    public ApiResponse<List<AnalysisRecord>> analyses(@RequestParam(required = false) Long userId) {
+    public ApiResponse<List<AnalysisRecord>> analyses(@RequestAttribute("appUser") AppUser user) {
         LambdaQueryWrapper<AnalysisRecord> query = Wrappers.lambdaQuery();
-        if (userId != null) {
-            query.eq(AnalysisRecord::getUserId, userId);
-        }
+        query.eq(AnalysisRecord::getUserId, user.getId());
         query.orderByDesc(AnalysisRecord::getCreatedAt).last("LIMIT 50");
         return ApiResponse.ok(analysisRecordMapper.selectList(query));
     }
 
+    @GetMapping("/analyses/{id}")
+    public ApiResponse<AnalysisRecord> analysis(@PathVariable Long id,
+                                                @RequestAttribute("appUser") AppUser user) {
+        AnalysisRecord record = analysisRecordMapper.selectById(id);
+        if (record == null || !user.getId().equals(record.getUserId())) {
+            throw new BizException("分析记录不存在");
+        }
+        return ApiResponse.ok(record);
+    }
+
+    @PostMapping("/analyses")
+    public ApiResponse<AnalysisRecord> saveAnalysis(@RequestAttribute("appUser") AppUser user,
+                                                    @Valid @RequestBody AnalysisCreateRequest request) {
+        AnalysisRecord record = new AnalysisRecord();
+        record.setUserId(user.getId());
+        record.setContractName(request.contractName().trim());
+        record.setOverallScore(request.overallScore());
+        record.setHighCount(request.highCount());
+        record.setMediumCount(request.mediumCount());
+        record.setLowCount(request.lowCount());
+        record.setSummary(request.summary() == null ? "" : request.summary());
+        record.setSource(StringUtils.hasText(request.source()) ? request.source() : "api");
+        record.setResultJson(request.resultJson());
+        record.setCreatedAt(LocalDateTime.now());
+        analysisRecordMapper.insert(record);
+        return ApiResponse.ok(record);
+    }
+
+    @DeleteMapping("/analyses")
+    public ApiResponse<Void> clearAnalyses(@RequestAttribute("appUser") AppUser user) {
+        analysisRecordMapper.delete(Wrappers.<AnalysisRecord>lambdaQuery()
+                .eq(AnalysisRecord::getUserId, user.getId()));
+        return ApiResponse.ok(null);
+    }
+
     @PostMapping("/feedback")
-    public ApiResponse<Feedback> feedback(@Valid @RequestBody FeedbackRequest request) {
+    public ApiResponse<Feedback> feedback(@RequestAttribute("appUser") AppUser user,
+                                          @Valid @RequestBody FeedbackRequest request) {
+        if (request.analysisId() != null) {
+            AnalysisRecord record = analysisRecordMapper.selectById(request.analysisId());
+            if (record == null || !user.getId().equals(record.getUserId())) {
+                throw new BizException("分析记录不存在");
+            }
+        }
         Feedback feedback = new Feedback();
         feedback.setAnalysisId(request.analysisId());
-        feedback.setUserId(request.userId());
+        feedback.setUserId(user.getId());
         feedback.setContent(request.content());
         feedback.setStatus(0);
         feedback.setCreatedAt(LocalDateTime.now());

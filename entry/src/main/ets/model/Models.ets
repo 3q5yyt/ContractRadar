@@ -75,11 +75,14 @@ export interface HistoryRecord {
   highCount: number;
   mediumCount: number;
   lowCount: number;
+  source: string;
+  summary: string;
+  resultJson: string;
 }
 
 export interface UserAccount {
+  id: number;
   username: string;
-  passwordHash: string;
   nickname: string;
   phone: string;
 }

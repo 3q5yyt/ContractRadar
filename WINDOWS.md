@@ -91,7 +91,25 @@ static readonly MODEL: string = 'deepseek-chat';
 - 真实接口失败时会自动回退到本地分析
 - Logcat 过滤 `CR_AI` 可以看到请求和错误
 
-### 3. 启动后端和管理端
+### 3. 配置客户端后端地址
+
+编辑：
+
+```text
+entry\src\main\ets\config\BackendConfig.ets
+```
+
+模拟器默认使用 `10.0.2.2` 访问 Windows 宿主机：
+
+```ts
+static readonly BASE_URL: string = 'http://10.0.2.2:8080';
+```
+
+真机调试时改成电脑局域网 IP，例如 `http://192.168.1.10:8080`，并确保 Windows 防火墙允许 8080 端口。
+
+> 客户端登录、个人信息和历史记录都依赖后端，演示前需要先启动 `run-backend.bat`。
+
+### 4. 启动后端和管理端
 
 脚本生成后，可以直接双击：
 
@@ -119,7 +137,7 @@ npm run dev
 - H2 JDBC URL：`jdbc:h2:file:./data/contractradar`
 - H2 用户名：`sa`，密码为空
 
-### 4. MySQL（可选）
+### 5. MySQL（可选）
 
 后端默认使用 H2，不需要安装 MySQL。  
 如果论文/答辩要求 MySQL 8.0：
@@ -149,7 +167,7 @@ MySQL 默认配置：
 
 如果本机已经安装 MySQL 8.0，也可以直接改 `backend/src/main/resources/application.yml` 中 `mysql` profile 的连接信息。
 
-### 5. Windows 防火墙
+### 6. Windows 防火墙
 
 第一次启动时 Windows 可能弹出防火墙提示：
 
@@ -172,7 +190,9 @@ MySQL 默认配置：
 | HarmonyOS 模拟器 | **手动** | Device Manager 创建 Phone 模拟器 |
 | 应用签名 | **手动** | DevEco 自动签名，需要华为账号 |
 | DeepSeek Key | **手动** | 写入 `AiConfig.ets`，不要提交 |
-| 客户端接入后端 | 未完成 | 客户端当前直接调用 DeepSeek；后端已有 `/api/client/*` 接口，可后续切换 |
+| 客户端接入后端 | 已完成 | 登录、资料、历史记录走后端 JWT；AI 仍直连 DeepSeek |
+| 客户端后端地址 | **按环境修改** | 模拟器用 `10.0.2.2:8080`，真机改成电脑局域网 IP |
+| 客户端模板/法条 | 未接入 | 仍使用客户端内置数据 |
 
 ## 四、验证清单
 
@@ -180,8 +200,9 @@ MySQL 默认配置：
 2. 运行 `run-admin.bat`，打开 <http://localhost:5173>，用 `admin / admin123` 登录。
 3. 管理端能看到数据看板、用户、模板、规则、法条、分析反馈。
 4. 在 DevEco Studio 中打开工程，配置自动签名，启动 Phone 模拟器。
-5. 客户端首页点击“开始审查”；底部“我的”可登录或注册，默认账号 `student01 / 123456`。
-6. 分析页显示“AI 分析”或“本地分析”；Logcat 过滤 `CR_AI` 查看详情。
+5. 客户端底部“我的”登录，默认账号 `student01 / 123456`，也可以注册新账号。
+6. 回到首页点击“开始审查”；分析页显示“AI 分析”或“本地分析”，完成后记录自动写入后端。
+7. 刷新管理端“分析与反馈”和“用户管理”，应能看到刚才的分析记录和新注册用户。
 
 ## 五、常见问题
 
