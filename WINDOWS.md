@@ -87,8 +87,8 @@ static readonly MODEL: string = 'deepseek-chat';
 注意：
 
 - 不要把真实 key 提交到 GitHub
-- 如果只想演示 mock，把 `USE_MOCK` 设为 `true`
-- 真实接口失败时会自动回退到 mock
+- 如果只想使用本地分析，把 `USE_MOCK` 设为 `true`
+- 真实接口失败时会自动回退到本地分析
 - Logcat 过滤 `CR_AI` 可以看到请求和错误
 
 ### 3. 启动后端和管理端
@@ -180,8 +180,8 @@ MySQL 默认配置：
 2. 运行 `run-admin.bat`，打开 <http://localhost:5173>，用 `admin / admin123` 登录。
 3. 管理端能看到数据看板、用户、模板、规则、法条、分析反馈。
 4. 在 DevEco Studio 中打开工程，配置自动签名，启动 Phone 模拟器。
-5. 客户端首页点击“开始审查”。
-6. 分析页显示“AI 实时”或“示例”；Logcat 过滤 `CR_AI` 查看详情。
+5. 客户端首页点击“开始审查”；底部“我的”可登录或注册，默认账号 `student01 / 123456`。
+6. 分析页显示“AI 分析”或“本地分析”；Logcat 过滤 `CR_AI` 查看详情。
 
 ## 五、常见问题
 
@@ -220,7 +220,7 @@ setx JAVA_HOME "C:\Program Files\Eclipse Adoptium\jdk-21.x.x-hotspot"
 
 检查路径是否包含空格或中文。建议放在 `C:\ContractRadar` 这类纯英文、无空格路径下。
 
-### 客户端一直显示“示例”
+### 客户端一直显示“本地分析”
 
 说明真实 API 没有成功，常见原因：
 

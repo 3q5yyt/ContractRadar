@@ -76,3 +76,10 @@ export interface HistoryRecord {
   mediumCount: number;
   lowCount: number;
 }
+
+export interface UserAccount {
+  username: string;
+  passwordHash: string;
+  nickname: string;
+  phone: string;
+}

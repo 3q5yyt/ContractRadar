@@ -32,13 +32,15 @@ import {
   HistoryRecord,
   LegalBasis,
   NegotiationScript,
-  RiskItem
+  RiskItem,
+  UserAccount
 } from '../model/Models';
 import { AiService } from '../service/AiService';
 import { copyText } from '../service/ClipboardService';
 import { diffText } from '../service/DiffService';
 import { HistoryService } from '../service/HistoryService';
 import { buildReport } from '../service/ReportService';
+import { UserService } from '../service/UserService';
 
 enum AppScreen {
   Home,
@@ -48,7 +50,8 @@ enum AppScreen {
   Diff,
   Negotiation,
   Report,
-  History
+  History,
+  Profile
 }
 
 function nowText(): string {
@@ -76,11 +79,24 @@ struct Index {
   @State analyzing: boolean = false;
   @State showAllClauses: boolean = false;
   @State elapsedSeconds: number = 0;
+  @State loggedIn: boolean = false;
+  @State currentUser: UserAccount = { username: '', passwordHash: '', nickname: '', phone: '' };
+  @State authMode: string = 'login';
+  @State loginUsername: string = '';
+  @State loginPassword: string = '';
+  @State registerUsername: string = '';
+  @State registerPassword: string = '';
+  @State registerNickname: string = '';
+  @State registerPhone: string = '';
+  @State profileNickname: string = '';
+  @State profilePhone: string = '';
+  @State authLoading: boolean = false;
   private timerId: number = -1;
   private diffScroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
     this.loadHistory();
+    this.loadSession();
   }
 
   aboutToDisappear(): void {
@@ -105,6 +121,99 @@ struct Index {
   async loadHistory(): Promise<void> {
     const context = getContext(this) as common.UIAbilityContext;
     this.history = await HistoryService.load(context);
+  }
+
+  async loadSession(): Promise<void> {
+    const context = getContext(this) as common.UIAbilityContext;
+    const user = await UserService.getSession(context);
+    if (user !== undefined) {
+      this.currentUser = user;
+      this.loggedIn = true;
+      this.profileNickname = user.nickname;
+      this.profilePhone = user.phone;
+    }
+  }
+
+  async handleLogin(): Promise<void> {
+    if (this.loginUsername.length === 0 || this.loginPassword.length === 0) {
+      promptAction.showToast({ message: '请输入用户名和密码' });
+      return;
+    }
+    this.authLoading = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const user = await UserService.login(context, this.loginUsername.trim(), this.loginPassword);
+      this.currentUser = user;
+      this.loggedIn = true;
+      this.profileNickname = user.nickname;
+      this.profilePhone = user.phone;
+      this.loginPassword = '';
+      promptAction.showToast({ message: '登录成功' });
+    } catch (error) {
+      promptAction.showToast({ message: (error as Error).message });
+    } finally {
+      this.authLoading = false;
+    }
+  }
+
+  async handleRegister(): Promise<void> {
+    if (this.registerUsername.length === 0 || this.registerPassword.length === 0) {
+      promptAction.showToast({ message: '请输入用户名和密码' });
+      return;
+    }
+    this.authLoading = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const user = await UserService.register(context, this.registerUsername.trim(), this.registerPassword,
+        this.registerNickname.trim(), this.registerPhone.trim());
+      this.currentUser = user;
+      this.loggedIn = true;
+      this.profileNickname = user.nickname;
+      this.profilePhone = user.phone;
+      this.registerPassword = '';
+      this.authMode = 'login';
+      promptAction.showToast({ message: '注册成功' });
+    } catch (error) {
+      promptAction.showToast({ message: (error as Error).message });
+    } finally {
+      this.authLoading = false;
+    }
+  }
+
+  async handleLogout(): Promise<void> {
+    const context = getContext(this) as common.UIAbilityContext;
+    await UserService.logout(context);
+    this.loggedIn = false;
+    this.currentUser = { username: '', passwordHash: '', nickname: '', phone: '' };
+    this.profileNickname = '';
+    this.profilePhone = '';
+    promptAction.showToast({ message: '已退出登录' });
+  }
+
+  async saveProfile(): Promise<void> {
+    if (this.profileNickname.trim().length === 0) {
+      promptAction.showToast({ message: '请输入昵称' });
+      return;
+    }
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const user = await UserService.updateProfile(context, this.currentUser.username,
+        this.profileNickname.trim(), this.profilePhone.trim());
+      this.currentUser = user;
+      promptAction.showToast({ message: '个人信息已保存' });
+    } catch (error) {
+      promptAction.showToast({ message: (error as Error).message });
+    }
+  }
+
+  goTab(target: AppScreen): void {
+    if (target === AppScreen.History) {
+      this.loadHistory();
+    }
+    if (target === AppScreen.Profile) {
+      this.loadSession();
+    }
+    this.screen = target;
   }
 
   async saveHistory(): Promise<void> {
@@ -368,8 +477,14 @@ struct Index {
         this.NegotiationScreen()
       } else if (this.screen === AppScreen.Report) {
         this.ReportScreen()
+      } else if (this.screen === AppScreen.Profile) {
+        this.ProfileScreen()
       } else {
         this.HistoryScreen()
+      }
+
+      if (this.screen === AppScreen.Home || this.screen === AppScreen.History || this.screen === AppScreen.Profile) {
+        this.BottomNav()
       }
     }
     .width('100%')
@@ -590,7 +705,7 @@ struct Index {
       .padding({ left: 16, right: 16, top: 16, bottom: 28 })
     }
     .width('100%')
-    .height('100%')
+    .layoutWeight(1)
     .scrollBar(BarState.Off)
   }
 
@@ -1698,7 +1813,7 @@ struct Index {
   @Builder
   HistoryScreen() {
     Column() {
-      this.TopBar('历史记录', true)
+      this.TopBar('历史记录', false)
       Scroll() {
         Column() {
           if (this.history.length === 0) {
@@ -1768,7 +1883,337 @@ struct Index {
       .scrollBar(BarState.Off)
     }
     .width('100%')
+    .layoutWeight(1)
+  }
+
+  @Builder
+  ProfileScreen() {
+    Column() {
+      this.TopBar('我的', false)
+      Scroll() {
+        Column() {
+          if (!this.loggedIn) {
+            this.AuthCard()
+          } else {
+            this.ProfileCard()
+            this.ProfileEditCard()
+            this.ProfileMenuCard()
+          }
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 12, bottom: 28 })
+        .alignItems(HorizontalAlign.Start)
+        .constraintSize({ minHeight: '100%' })
+        .justifyContent(FlexAlign.Start)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .layoutWeight(1)
+  }
+
+  @Builder
+  AuthCard() {
+    Column() {
+      Text('登录 / 注册')
+        .fontSize(24)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(COLOR_TEXT)
+      Text('登录后可保存个人信息和合同审查记录。')
+        .fontSize(13)
+        .fontColor(COLOR_SECONDARY)
+        .margin({ top: 6 })
+
+      Row() {
+        Button('登录')
+          .layoutWeight(1)
+          .height(42)
+          .fontSize(14)
+          .fontColor(this.authMode === 'login' ? '#FFFFFF' : COLOR_SECONDARY)
+          .backgroundColor(this.authMode === 'login' ? COLOR_NAVY : '#F1F4F8')
+          .borderRadius(21)
+          .onClick(() => {
+            this.authMode = 'login';
+          })
+        Button('注册')
+          .layoutWeight(1)
+          .height(42)
+          .fontSize(14)
+          .fontColor(this.authMode === 'register' ? '#FFFFFF' : COLOR_SECONDARY)
+          .backgroundColor(this.authMode === 'register' ? COLOR_NAVY : '#F1F4F8')
+          .borderRadius(21)
+          .margin({ left: 10 })
+          .onClick(() => {
+            this.authMode = 'register';
+          })
+      }
+      .width('100%')
+      .margin({ top: 20 })
+
+      if (this.authMode === 'login') {
+        TextInput({ placeholder: '用户名', text: this.loginUsername })
+          .width('100%')
+          .height(46)
+          .backgroundColor('#F7F8FA')
+          .borderRadius(10)
+          .margin({ top: 14 })
+          .onChange((value: string) => {
+            this.loginUsername = value;
+          })
+        TextInput({ placeholder: '密码', text: this.loginPassword })
+          .type(InputType.Password)
+          .width('100%')
+          .height(46)
+          .backgroundColor('#F7F8FA')
+          .borderRadius(10)
+          .margin({ top: 10 })
+          .onChange((value: string) => {
+            this.loginPassword = value;
+          })
+        Button(this.authLoading ? '登录中...' : '登录')
+          .width('100%')
+          .height(46)
+          .fontSize(15)
+          .fontColor('#FFFFFF')
+          .backgroundColor(COLOR_NAVY)
+          .borderRadius(23)
+          .margin({ top: 18 })
+          .enabled(!this.authLoading)
+          .onClick(() => this.handleLogin())
+        Text('首次使用可注册账号')
+          .fontSize(11)
+          .fontColor(COLOR_MUTED)
+          .margin({ top: 12 })
+      } else {
+        TextInput({ placeholder: '用户名（至少 3 个字符）', text: this.registerUsername })
+          .width('100%')
+          .height(46)
+          .backgroundColor('#F7F8FA')
+          .borderRadius(10)
+          .margin({ top: 14 })
+          .onChange((value: string) => {
+            this.registerUsername = value;
+          })
+        TextInput({ placeholder: '密码（至少 6 个字符）', text: this.registerPassword })
+          .type(InputType.Password)
+          .width('100%')
+          .height(46)
+          .backgroundColor('#F7F8FA')
+          .borderRadius(10)
+          .margin({ top: 10 })
+          .onChange((value: string) => {
+            this.registerPassword = value;
+          })
+        TextInput({ placeholder: '昵称', text: this.registerNickname })
+          .width('100%')
+          .height(46)
+          .backgroundColor('#F7F8FA')
+          .borderRadius(10)
+          .margin({ top: 10 })
+          .onChange((value: string) => {
+            this.registerNickname = value;
+          })
+        TextInput({ placeholder: '手机号（选填）', text: this.registerPhone })
+          .width('100%')
+          .height(46)
+          .backgroundColor('#F7F8FA')
+          .borderRadius(10)
+          .margin({ top: 10 })
+          .onChange((value: string) => {
+            this.registerPhone = value;
+          })
+        Button(this.authLoading ? '注册中...' : '注册')
+          .width('100%')
+          .height(46)
+          .fontSize(15)
+          .fontColor('#FFFFFF')
+          .backgroundColor(COLOR_NAVY)
+          .borderRadius(23)
+          .margin({ top: 18 })
+          .enabled(!this.authLoading)
+          .onClick(() => this.handleRegister())
+      }
+    }
+    .width('100%')
+    .backgroundColor(COLOR_CARD)
+    .padding(20)
+    .borderRadius(18)
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  ProfileCard() {
+    Row() {
+      Stack() {
+        Text(this.currentUser.nickname.length > 0
+          ? this.currentUser.nickname.substring(0, 1)
+          : this.currentUser.username.substring(0, 1))
+          .fontSize(24)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#FFFFFF')
+      }
+      .width(56)
+      .height(56)
+      .backgroundColor(COLOR_NAVY)
+      .borderRadius(28)
+
+      Column() {
+        Text(this.currentUser.nickname)
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(COLOR_TEXT)
+        Text('@' + this.currentUser.username)
+          .fontSize(12)
+          .fontColor(COLOR_SECONDARY)
+          .margin({ top: 4 })
+        if (this.currentUser.phone.length > 0) {
+          Text(this.currentUser.phone)
+            .fontSize(12)
+            .fontColor(COLOR_MUTED)
+            .margin({ top: 4 })
+        }
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      .margin({ left: 14 })
+    }
+    .width('100%')
+    .backgroundColor(COLOR_CARD)
+    .padding(18)
+    .borderRadius(18)
+  }
+
+  @Builder
+  ProfileEditCard() {
+    Column() {
+      Text('个人信息')
+        .fontSize(16)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(COLOR_TEXT)
+      Text('昵称')
+        .fontSize(11)
+        .fontColor(COLOR_SECONDARY)
+        .margin({ top: 14 })
+      TextInput({ placeholder: '请输入昵称', text: this.profileNickname })
+        .width('100%')
+        .height(46)
+        .backgroundColor('#F7F8FA')
+        .borderRadius(10)
+        .margin({ top: 6 })
+        .onChange((value: string) => {
+          this.profileNickname = value;
+        })
+      Text('手机号')
+        .fontSize(11)
+        .fontColor(COLOR_SECONDARY)
+        .margin({ top: 12 })
+      TextInput({ placeholder: '请输入手机号', text: this.profilePhone })
+        .width('100%')
+        .height(46)
+        .backgroundColor('#F7F8FA')
+        .borderRadius(10)
+        .margin({ top: 6 })
+        .onChange((value: string) => {
+          this.profilePhone = value;
+        })
+      Button('保存资料')
+        .width('100%')
+        .height(44)
+        .fontSize(14)
+        .fontColor('#FFFFFF')
+        .backgroundColor(COLOR_NAVY)
+        .borderRadius(22)
+        .margin({ top: 16 })
+        .onClick(() => this.saveProfile())
+    }
+    .width('100%')
+    .backgroundColor(COLOR_CARD)
+    .padding(18)
+    .borderRadius(18)
+    .margin({ top: 14 })
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  ProfileMenuCard() {
+    Column() {
+      Row() {
+        Text('历史记录')
+          .fontSize(15)
+          .fontColor(COLOR_TEXT)
+        Blank()
+        Text(this.history.length.toString() + ' 条')
+          .fontSize(12)
+          .fontColor(COLOR_SECONDARY)
+        Text('›')
+          .fontSize(18)
+          .fontColor(COLOR_MUTED)
+          .margin({ left: 6 })
+      }
+      .width('100%')
+      .height(48)
+      .onClick(() => this.goTab(AppScreen.History))
+
+      Divider()
+        .color(COLOR_BORDER)
+
+      Row() {
+        Text('退出登录')
+          .fontSize(15)
+          .fontColor(COLOR_RED)
+        Blank()
+      }
+      .width('100%')
+      .height(48)
+      .onClick(() => this.handleLogout())
+    }
+    .width('100%')
+    .backgroundColor(COLOR_CARD)
+    .padding({ left: 16, right: 16 })
+    .borderRadius(18)
+    .margin({ top: 14 })
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  BottomNav() {
+    Column() {
+      Divider()
+        .color(COLOR_BORDER)
+      Row() {
+        this.NavItem('首页', AppScreen.Home)
+        this.NavItem('历史', AppScreen.History)
+        this.NavItem('我的', AppScreen.Profile)
+      }
+      .width('100%')
+      .height(63)
+    }
+    .width('100%')
+    .backgroundColor(COLOR_CARD)
+  }
+
+  @Builder
+  NavItem(label: string, target: AppScreen) {
+    Column() {
+      Text(label)
+        .fontSize(13)
+        .fontWeight(this.screen === target ? FontWeight.Bold : FontWeight.Normal)
+        .fontColor(this.screen === target ? COLOR_NAVY : COLOR_MUTED)
+      if (this.screen === target) {
+        Row()
+          .width(18)
+          .height(3)
+          .backgroundColor(COLOR_NAVY)
+          .borderRadius(2)
+          .margin({ top: 4 })
+      }
+    }
+    .layoutWeight(1)
     .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => this.goTab(target))
   }
 
   @Builder
