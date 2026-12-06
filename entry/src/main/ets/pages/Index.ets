@@ -20,8 +20,7 @@ import {
   levelBg,
   levelColor,
   levelLabel,
-  scoreColor,
-  scoreLabel
+  scoreColor
 } from '../common/Theme';
 import { getLegalBasis, SAMPLE_ANALYSIS, SAMPLE_CONTRACT } from '../data/SampleData';
 import {
@@ -78,6 +77,7 @@ struct Index {
   @State showAllClauses: boolean = false;
   @State elapsedSeconds: number = 0;
   private timerId: number = -1;
+  private diffScroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
     this.loadHistory();
@@ -268,6 +268,46 @@ struct Index {
     return score;
   }
 
+  getScoreLabel(): string {
+    if (this.analysis.highCount >= 3 || this.getCurrentScore() >= 70) {
+      return '风险偏高';
+    }
+    if (this.analysis.highCount >= 1 || this.getCurrentScore() >= 40) {
+      return '需要留意';
+    }
+    return '相对安全';
+  }
+
+  getScoreColor(): string {
+    if (this.analysis.highCount >= 3 || this.getCurrentScore() >= 70) {
+      return COLOR_RED;
+    }
+    if (this.analysis.highCount >= 1 || this.getCurrentScore() >= 40) {
+      return COLOR_AMBER;
+    }
+    return COLOR_GREEN;
+  }
+
+  getOriginalScoreColor(): string {
+    if (this.analysis.highCount >= 3 || this.analysis.overallScore >= 70) {
+      return COLOR_RED;
+    }
+    if (this.analysis.highCount >= 1 || this.analysis.overallScore >= 40) {
+      return COLOR_AMBER;
+    }
+    return COLOR_GREEN;
+  }
+
+  getHistoryScoreColor(record: HistoryRecord): string {
+    if (record.highCount >= 3 || record.score >= 70) {
+      return COLOR_RED;
+    }
+    if (record.highCount >= 1 || record.score >= 40) {
+      return COLOR_AMBER;
+    }
+    return COLOR_GREEN;
+  }
+
   openDiff(): void {
     if (this.acceptedRiskIds.length === 0) {
       promptAction.showToast({ message: '先接受至少一条修改建议' });
@@ -289,20 +329,14 @@ struct Index {
     });
   }
 
-  buildDiffHtml(risk: RiskItem): string {
-    const segments = diffText(risk.clauseText, risk.revisedClause);
-    let html = '<div style="font-size:14px;line-height:1.8;color:#172033;">';
-    for (const segment of segments) {
-      if (segment.type === 'delete') {
-        html += '<span style="color:#D93F3F;text-decoration:line-through;">' + segment.text + '</span>';
-      } else if (segment.type === 'insert') {
-        html += '<span style="color:#2E7D5B;text-decoration:underline;">' + segment.text + '</span>';
-      } else {
-        html += segment.text;
-      }
-    }
-    html += '</div>';
-    return html;
+  getOriginalDiffSegments(risk: RiskItem): DiffSegment[] {
+    return diffText(risk.clauseText, risk.revisedClause)
+      .filter((segment: DiffSegment) => segment.type !== 'insert');
+  }
+
+  getRevisedDiffSegments(risk: RiskItem): DiffSegment[] {
+    return diffText(risk.clauseText, risk.revisedClause)
+      .filter((segment: DiffSegment) => segment.type !== 'delete');
   }
 
   build() {
@@ -625,7 +659,7 @@ struct Index {
                 Text(this.getCurrentScore().toString())
                   .fontSize(52)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(scoreColor(this.getCurrentScore()))
+                  .fontColor(this.getScoreColor())
                 Text('综合风险分')
                   .fontSize(12)
                   .fontColor(COLOR_SECONDARY)
@@ -636,10 +670,10 @@ struct Index {
 
               Column() {
                 Row() {
-                  Text(scoreLabel(this.getCurrentScore()))
+                  Text(this.getScoreLabel())
                     .fontSize(15)
                     .fontWeight(FontWeight.Medium)
-                    .fontColor(scoreColor(this.getCurrentScore()))
+                    .fontColor(this.getScoreColor())
                   Text(this.analysis.source === 'api' ? 'AI 实时' : '示例')
                     .fontSize(9)
                     .fontColor(this.analysis.source === 'api' ? COLOR_GREEN : COLOR_SECONDARY)
@@ -718,6 +752,7 @@ struct Index {
             .padding(16)
             .borderRadius(16)
             .margin({ top: 12 })
+            .alignItems(HorizontalAlign.Start)
 
             Row() {
               Text('风险条款')
@@ -849,6 +884,7 @@ struct Index {
     .padding(14)
     .borderRadius(14)
     .margin({ top: 10 })
+    .alignItems(HorizontalAlign.Start)
     .onClick(() => this.openRisk(risk.id))
   }
 
@@ -1177,7 +1213,7 @@ struct Index {
   DiffScreen() {
     Column() {
       this.TopBar('合同对比', true)
-      Scroll() {
+      Scroll(this.diffScroller) {
         Column() {
           Row() {
             Column() {
@@ -1187,7 +1223,7 @@ struct Index {
               Text(this.analysis.overallScore.toString())
                 .fontSize(28)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(scoreColor(this.analysis.overallScore))
+                .fontColor(this.getOriginalScoreColor())
             }
             .layoutWeight(1)
             Text('→')
@@ -1200,7 +1236,7 @@ struct Index {
               Text(this.getCurrentScore().toString())
                 .fontSize(28)
                 .fontWeight(FontWeight.Bold)
-                .fontColor(scoreColor(this.getCurrentScore()))
+                .fontColor(this.getScoreColor())
             }
             .layoutWeight(1)
           }
@@ -1244,9 +1280,55 @@ struct Index {
                     .borderRadius(4)
                 }
                 .width('100%')
-                RichText(this.buildDiffHtml(risk))
-                  .width('100%')
-                  .margin({ top: 8 })
+                Row() {
+                  Text('原条款')
+                    .fontSize(11)
+                    .fontColor(COLOR_SECONDARY)
+                  Blank()
+                  Text('红色为删除')
+                    .fontSize(10)
+                    .fontColor(COLOR_RED)
+                }
+                .width('100%')
+                .margin({ top: 10 })
+                Text() {
+                  ForEach(this.getOriginalDiffSegments(risk), (segment: DiffSegment, index: number) => {
+                    Span(segment.text)
+                      .fontColor(segment.type === 'delete' ? COLOR_RED : COLOR_TEXT)
+                      .decoration({
+                        type: segment.type === 'delete' ? TextDecorationType.LineThrough : TextDecorationType.None
+                      })
+                  }, (segment: DiffSegment, index: number) => 'old_' + index.toString())
+                }
+                .fontSize(13)
+                .lineHeight(22)
+                .width('100%')
+                .margin({ top: 4 })
+
+                Row() {
+                  Text('建议条款')
+                    .fontSize(11)
+                    .fontColor(COLOR_SECONDARY)
+                  Blank()
+                  Text('绿色为新增')
+                    .fontSize(10)
+                    .fontColor(COLOR_GREEN)
+                }
+                .width('100%')
+                .margin({ top: 12 })
+                Text() {
+                  ForEach(this.getRevisedDiffSegments(risk), (segment: DiffSegment, index: number) => {
+                    Span(segment.text)
+                      .fontColor(segment.type === 'insert' ? COLOR_GREEN : COLOR_TEXT)
+                      .decoration({
+                        type: segment.type === 'insert' ? TextDecorationType.Underline : TextDecorationType.None
+                      })
+                  }, (segment: DiffSegment, index: number) => 'new_' + index.toString())
+                }
+                .fontSize(13)
+                .lineHeight(22)
+                .width('100%')
+                .margin({ top: 4 })
               }
               .width('100%')
               .backgroundColor(COLOR_CARD)
@@ -1270,10 +1352,15 @@ struct Index {
         .width('100%')
         .padding({ left: 16, right: 16, bottom: 28 })
         .alignItems(HorizontalAlign.Start)
+        .constraintSize({ minHeight: '100%' })
+        .justifyContent(FlexAlign.Start)
       }
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .onAppear(() => {
+        this.diffScroller.scrollEdge(Edge.Top);
+      })
     }
     .width('100%')
     .height('100%')
@@ -1644,7 +1731,7 @@ struct Index {
                   Text(record.score.toString())
                     .fontSize(20)
                     .fontWeight(FontWeight.Bold)
-                    .fontColor(scoreColor(record.score))
+                    .fontColor(this.getHistoryScoreColor(record))
                 }
                 .width('100%')
                 Text(record.analyzedAt + '  ·  高 ' + record.highCount.toString() + ' / 中 ' + record.mediumCount.toString())
@@ -1657,6 +1744,7 @@ struct Index {
               .padding(14)
               .borderRadius(14)
               .margin({ top: 10 })
+              .alignItems(HorizontalAlign.Start)
               .onClick(() => {
                 this.analysis = SAMPLE_ANALYSIS;
                 this.acceptedRiskIds = [];
@@ -1679,6 +1767,8 @@ struct Index {
         .width('100%')
         .padding({ left: 16, right: 16, bottom: 28 })
         .alignItems(HorizontalAlign.Start)
+        .constraintSize({ minHeight: '100%' })
+        .justifyContent(FlexAlign.Start)
       }
       .width('100%')
       .layoutWeight(1)

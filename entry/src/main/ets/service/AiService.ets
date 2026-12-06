@@ -107,6 +107,32 @@ function extractJsonContent(content: string): string {
   return text.trim();
 }
 
+function normalizeRiskType(riskType: string): string {
+  const text: string = riskType.trim();
+  if (text.includes('押金') || text.includes('租金')) {
+    return '押金与租金';
+  }
+  if (text.includes('违约')) {
+    return '违约金';
+  }
+  if (text.includes('维修')) {
+    return '维修责任';
+  }
+  if (text.includes('转租') || text.includes('退租')) {
+    return '转租与退租';
+  }
+  if (text.includes('解约') || text.includes('解除')) {
+    return '提前解约';
+  }
+  if (text.includes('免责') || text.includes('安全') || text.includes('管辖') || text.includes('争议')) {
+    return '免责与争议';
+  }
+  if (text.includes('居住') || text.includes('安宁') || text.includes('检查')) {
+    return '居住安宁';
+  }
+  return '其他';
+}
+
 function findClause(contract: Contract, clauseId: string): Clause | undefined {
   for (const clause of contract.clauses) {
     if (clause.id === clauseId) {
@@ -273,7 +299,7 @@ export class AiService {
           clauseId: clauseId,
           clauseTitle: clause !== undefined ? clause.title : '合同条款',
           clauseText: clause !== undefined ? clause.text : '',
-          riskType: apiRisk.riskType !== undefined ? apiRisk.riskType : '其他',
+          riskType: normalizeRiskType(apiRisk.riskType !== undefined ? apiRisk.riskType : '其他'),
           level: level,
           title: apiRisk.title !== undefined ? apiRisk.title : '合同风险',
           reason: apiRisk.reason !== undefined ? apiRisk.reason : '',
