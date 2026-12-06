@@ -22,7 +22,7 @@ function scoreTagType(score) {
 }
 
 function sourceText(source) {
-  return source === 'api' ? 'AI 实时' : '示例'
+  return source === 'api' ? 'AI 分析' : '本地分析'
 }
 
 function resultText(row) {

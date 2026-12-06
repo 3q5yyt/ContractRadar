@@ -106,7 +106,7 @@ MySQL 配置：
 2. 等待同步完成。
 3. `File > Project Structure > Signing Configs`，勾选 `Automatically generate signature`，登录华为开发者账号。
 4. 选择 Phone 模拟器，点击 Run。
-5. 首页点击“使用示例合同”或“开始分析”。
+5. 首页点击“开始审查”。
 
 命令行构建：
 

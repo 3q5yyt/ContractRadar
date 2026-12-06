@@ -7,8 +7,8 @@ import http from '../api/http'
 const router = useRouter()
 const loading = ref(false)
 const form = reactive({
-  username: 'admin',
-  password: 'admin123',
+  username: '',
+  password: '',
 })
 
 async function submit() {
@@ -68,7 +68,7 @@ async function submit() {
         </el-button>
       </el-form>
 
-      <div class="login-hint">默认账号：admin / admin123</div>
+      <div class="login-hint">账号由系统管理员分配</div>
     </div>
   </div>
 </template>

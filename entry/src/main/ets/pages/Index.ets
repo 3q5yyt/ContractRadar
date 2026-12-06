@@ -134,6 +134,19 @@ struct Index {
     await HistoryService.clear(context);
   }
 
+  showUsage(): void {
+    AlertDialog.show({
+      title: '审查说明',
+      message: '1. 选择内置标准合同。\n2. 查看风险条款、法律依据和修改建议。\n3. 接受修改后生成对比，查看风险分变化。\n4. 复制谈判话术或导出风险报告。\n\n本工具仅提供风险提示，不构成法律意见。',
+      alignment: DialogAlignment.Center,
+      confirm: {
+        value: '知道了',
+        action: () => {
+        }
+      }
+    });
+  }
+
   startAnalysis(): void {
     this.acceptedRiskIds = [];
     this.analyzing = true;
@@ -417,7 +430,7 @@ struct Index {
           }
           .alignItems(HorizontalAlign.Start)
           Blank()
-          Text('DEMO')
+          Text('AI 审查')
             .fontSize(10)
             .fontColor('#FFFFFF')
             .backgroundColor(COLOR_NAVY)
@@ -437,14 +450,14 @@ struct Index {
             .fontColor('#B9C9DC')
             .margin({ top: 6 })
           Row() {
-            Button('使用示例合同')
+            Button('开始审查')
               .height(44)
               .fontSize(14)
               .fontColor(COLOR_NAVY)
               .backgroundColor('#FFFFFF')
               .borderRadius(22)
               .onClick(() => this.startAnalysis())
-            Button('导入合同')
+            Button('审查说明')
               .height(44)
               .fontSize(14)
               .fontColor('#FFFFFF')
@@ -452,9 +465,7 @@ struct Index {
               .border({ width: 1, color: '#5A7A9A' })
               .borderRadius(22)
               .margin({ left: 10 })
-              .onClick(() => {
-                promptAction.showToast({ message: 'Demo 版本使用内置示例合同' });
-              })
+              .onClick(() => this.showUsage())
           }
           .margin({ top: 18 })
         }
@@ -467,11 +478,11 @@ struct Index {
 
         Column() {
           Row() {
-            Text('待分析合同')
+            Text('待审查合同')
               .fontSize(12)
               .fontColor(COLOR_SECONDARY)
             Blank()
-            Text('示例')
+            Text('标准合同')
               .fontSize(10)
               .fontColor(COLOR_BLUE)
               .backgroundColor(COLOR_BLUE_BG)
@@ -507,17 +518,10 @@ struct Index {
             Text(this.analysis.risks.length.toString() + ' 个风险点')
               .fontSize(11)
               .fontColor(COLOR_RED)
-            Text('·')
-              .fontSize(11)
-              .fontColor(COLOR_MUTED)
-              .margin({ left: 6, right: 6 })
-            Text('约 6 分钟')
-              .fontSize(11)
-              .fontColor(COLOR_SECONDARY)
           }
           .margin({ top: 12 })
 
-          Button('开始分析')
+          Button('开始审查')
             .width('100%')
             .height(46)
             .fontSize(15)
@@ -568,18 +572,7 @@ struct Index {
           }
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
-          .onClick(() => {
-            AlertDialog.show({
-              title: '使用说明',
-              message: '1. 使用示例合同或导入合同。\n2. 查看风险条款、法律依据和修改建议。\n3. 接受修改后生成对比，查看风险分变化。\n4. 复制谈判话术或导出报告。\n\n本工具仅提供风险提示，不构成法律意见。',
-              alignment: DialogAlignment.Center,
-              confirm: {
-                value: '知道了',
-                action: () => {
-                }
-              }
-            });
-          })
+          .onClick(() => this.showUsage())
         }
         .width('100%')
         .backgroundColor(COLOR_CARD)
@@ -674,7 +667,7 @@ struct Index {
                     .fontSize(15)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(this.getScoreColor())
-                  Text(this.analysis.source === 'api' ? 'AI 实时' : '示例')
+                  Text(this.analysis.source === 'api' ? 'AI 分析' : '本地分析')
                     .fontSize(9)
                     .fontColor(this.analysis.source === 'api' ? COLOR_GREEN : COLOR_SECONDARY)
                     .backgroundColor(this.analysis.source === 'api' ? COLOR_GREEN_BG : '#EEF1F4')
@@ -682,7 +675,7 @@ struct Index {
                     .borderRadius(4)
                     .margin({ left: 8 })
                   Blank()
-                  Text('分析时 ' + this.analysis.overallScore.toString())
+                  Text('初次评分 ' + this.analysis.overallScore.toString())
                     .fontSize(10)
                     .fontColor(COLOR_MUTED)
                 }
@@ -1443,7 +1436,7 @@ struct Index {
                 .fontWeight(FontWeight.Bold)
                 .fontColor('#FFFFFF')
               Blank()
-              Text(this.analysis.source === 'api' ? 'AI 实时' : '示例')
+              Text(this.analysis.source === 'api' ? 'AI 分析' : '本地分析')
                 .fontSize(9)
                 .fontColor('#FFFFFF')
                 .backgroundColor(this.analysis.source === 'api' ? '#2E7D5B' : '#2A4A6A')
@@ -1466,7 +1459,7 @@ struct Index {
                   .fontSize(34)
                   .fontWeight(FontWeight.Bold)
                   .fontColor('#FFFFFF')
-                Text('分析时')
+                Text('初次评分')
                   .fontSize(10)
                   .fontColor('#B9C9DC')
               }
@@ -1710,7 +1703,7 @@ struct Index {
         Column() {
           if (this.history.length === 0) {
             this.EmptyState('还没有分析记录', '分析一份合同后，记录会保存在这里')
-            Button('分析示例合同')
+            Button('开始审查')
               .width('100%')
               .height(44)
               .fontSize(13)

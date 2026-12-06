@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
         <el-table-column prop="source" label="来源" width="100">
           <template #default="{ row }">
             <el-tag size="small" :type="row.source === 'api' ? 'success' : 'info'">
-              {{ row.source === 'api' ? 'AI 实时' : '示例' }}
+              {{ row.source === 'api' ? 'AI 分析' : '本地分析' }}
             </el-tag>
           </template>
         </el-table-column>

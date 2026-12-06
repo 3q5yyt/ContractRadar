@@ -118,7 +118,7 @@ export const LAW_LIBRARY: LegalBasis[] = [
 const CLAUSE_1: Clause = {
   id: 'c1',
   title: '第一条 房屋基本情况',
-  text: '甲方将位于北京市朝阳区望京街道 xx 小区 3 号楼 2 单元 501 的房屋出租给乙方居住，建筑面积 68 平方米，房屋权属证书号为京（2024）朝阳不动产权第 1234567 号。',
+  text: '甲方将位于北京市朝阳区望京街道望京西园 3 号楼 2 单元 501 的房屋出租给乙方居住，建筑面积 68 平方米，房屋权属证书号为京（2024）朝阳不动产权第 1234567 号。',
   explanation: '这条说明房子的位置、面积和产权证号。签约前要核对产权证和出租人身份是否一致，避免遇到二房东。'
 };
 
@@ -229,9 +229,9 @@ const CLAUSE_16: Clause = {
 
 export const SAMPLE_CONTRACT: Contract = {
   id: 'contract_rental_001',
-  name: '房屋租赁合同（示例）',
-  parties: '出租方（甲方）：李某某    承租方（乙方）：王同学',
-  address: '北京市朝阳区望京街道 xx 小区 3 号楼 2 单元 501',
+  name: '房屋租赁合同',
+  parties: '出租方（甲方）：张先生    承租方（乙方）：王同学',
+  address: '北京市朝阳区望京街道望京西园 3 号楼 2 单元 501',
   signedDate: '2026-06-20',
   clauses: [
     CLAUSE_1,

@@ -75,9 +75,9 @@ public class DataInitializer implements CommandLineRunner {
         if (templateMapper.selectCount(null) == 0) {
             insertTemplate("标准租房合同（北京）", "整租",
                     "第一条 房屋基本情况\n第二条 租赁期限\n第三条 租金及支付方式\n第四条 押金\n第五条 押金退还\n第六条 违约责任", 1, 2);
-            insertTemplate("合租租房合同（示例）", "合租",
+            insertTemplate("合租租房合同", "合租",
                     "第一条 房屋及公共区域\n第二条 租期与租金\n第三条 水电物业分摊\n第四条 押金与退租", 1, 4);
-            insertTemplate("简易租房合同（示例）", "整租",
+            insertTemplate("简易租房合同", "整租",
                     "第一条 房屋信息\n第二条 租期\n第三条 租金与押金\n第四条 维修责任", 0, 6);
         }
 
@@ -125,16 +125,16 @@ public class DataInitializer implements CommandLineRunner {
 
         if (analysisRecordMapper.selectCount(null) == 0) {
             List<AnalysisRecord> records = new ArrayList<>();
-            records.add(insertAnalysis(1L, "房屋租赁合同（示例）", 78, 5, 4, 0,
+            records.add(insertAnalysis(1L, "房屋租赁合同", 78, 5, 4, 0,
                     "押金退还、违约金、维修责任和安全免责条款对承租人明显不利，建议重点协商第 5、6、7、10、11 条。",
                     "mock", 6));
-            records.add(insertAnalysis(2L, "合租合同（示例）", 62, 3, 3, 1,
+            records.add(insertAnalysis(2L, "合租合同", 62, 3, 3, 1,
                     "合租费用分摊和退租条款需要进一步明确，押金退还未约定具体时限。",
                     "api", 4));
             records.add(insertAnalysis(1L, "标准租房合同（北京）", 35, 1, 2, 2,
                     "整体风险可控，建议补充押金退还时限和维修责任划分。",
                     "api", 2));
-            records.add(insertAnalysis(3L, "简易租房合同（示例）", 71, 4, 2, 0,
+            records.add(insertAnalysis(3L, "简易租房合同", 71, 4, 2, 0,
                     "维修责任和提前解约条款风险较高，建议在签约前修改。",
                     "mock", 1));
 
