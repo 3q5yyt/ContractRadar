@@ -22,9 +22,9 @@ jwt:
   expire-hours: 24
 
 ai:
-  base-url: https://api-inference.modelscope.cn/v1
-  api-key: ${MODELSCOPE_API_KEY:}
-  model: deepseek-ai/DeepSeek-V4.1-Flash-1017
+  base-url: https://api.deepseek.com/v1
+  api-key: ${DEEPSEEK_API_KEY:}
+  model: deepseek-chat
 
 logging:
   level:

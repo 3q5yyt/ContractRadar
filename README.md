@@ -6,7 +6,7 @@
 - **Spring Boot 后端**：管理员登录、用户管理、合同模板、风险规则、法条库、分析记录与反馈、统计看板，以及客户端模板/法条/反馈接口。
 - **Vue 3 管理端**：登录、数据看板、五类管理页面。
 
-客户端默认使用内置样例合同，支持 ModelScope 真实 AI 分析和 mock 降级，适合在 DevEco Studio 模拟器上完成 5–7 分钟演示。
+客户端默认使用内置样例合同，支持 DeepSeek 真实 AI 分析和 mock 降级，适合在 DevEco Studio 模拟器上完成 5–7 分钟演示。
 
 ## 目录结构
 
@@ -21,7 +21,7 @@ ContractRadar/
 │       ├── model/Models.ets          数据模型
 │       ├── pages/Index.ets           客户端页面与交互
 │       ├── service/
-│       │   ├── AiService.ets         AI 分析（mock + ModelScope）
+│       │   ├── AiService.ets         AI 分析（mock + DeepSeek）
 │       │   ├── ClipboardService.ets  剪贴板
 │       │   ├── DiffService.ets       文本差异对比
 │       │   ├── HistoryService.ets    历史记录持久化
@@ -186,9 +186,9 @@ POST /api/client/feedback
 ```ts
 export class AiConfig {
   static readonly USE_MOCK: boolean = false;
-  static readonly API_KEY: string = '你的 ModelScope key';
-  static readonly BASE_URL: string = 'https://api-inference.modelscope.cn/v1';
-  static readonly MODEL: string = 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
+  static readonly API_KEY: string = '你的 DeepSeek key';
+  static readonly BASE_URL: string = 'https://api.deepseek.com/v1';
+  static readonly MODEL: string = 'deepseek-chat';
 }
 ```
 
@@ -211,7 +211,7 @@ export class AiConfig {
 
 ## 当前限制
 
-- 鸿蒙客户端当前直接调用 ModelScope；后端已提供客户端模板/法条/反馈接口，但客户端尚未全部切换到后端，后续可统一走后端代理。
+- 鸿蒙客户端当前直接调用 DeepSeek；后端已提供客户端模板/法条/反馈接口，但客户端尚未全部切换到后端，后续可统一走后端代理。
 - 合同导入以内置样例为主，未实现 PDF/图片 OCR。
 - 报告导出为文本/Markdown，不是 PDF。
 - 客户端历史记录保存在本机 preferences，没有云端同步。

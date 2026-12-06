@@ -67,7 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup-windows.ps1 -Install
 
 > 没有签名配置时，客户端只能编译出 unsigned HAP，不能安装到模拟器。
 
-### 2. 配置 ModelScope API Key
+### 2. 配置 DeepSeek API Key
 
 编辑：
 
@@ -75,13 +75,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup-windows.ps1 -Install
 entry\src\main\ets\config\AiConfig.ets
 ```
 
-把 `API_KEY` 换成你的 ModelScope key：
+把 `API_KEY` 换成你的 DeepSeek key：
 
 ```ts
 static readonly USE_MOCK: boolean = false;
 static readonly API_KEY: string = '你的 key';
-static readonly BASE_URL: string = 'https://api-inference.modelscope.cn/v1';
-static readonly MODEL: string = 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
+static readonly BASE_URL: string = 'https://api.deepseek.com/v1';
+static readonly MODEL: string = 'deepseek-chat';
 ```
 
 注意：
@@ -171,8 +171,8 @@ MySQL 默认配置：
 | DevEco Studio | **手动** | 华为官网下载、登录、安装 SDK |
 | HarmonyOS 模拟器 | **手动** | Device Manager 创建 Phone 模拟器 |
 | 应用签名 | **手动** | DevEco 自动签名，需要华为账号 |
-| ModelScope Key | **手动** | 写入 `AiConfig.ets`，不要提交 |
-| 客户端接入后端 | 未完成 | 客户端当前直接调用 ModelScope；后端已有 `/api/client/*` 接口，可后续切换 |
+| DeepSeek Key | **手动** | 写入 `AiConfig.ets`，不要提交 |
+| 客户端接入后端 | 未完成 | 客户端当前直接调用 DeepSeek；后端已有 `/api/client/*` 接口，可后续切换 |
 
 ## 四、验证清单
 
@@ -226,7 +226,7 @@ setx JAVA_HOME "C:\Program Files\Eclipse Adoptium\jdk-21.x.x-hotspot"
 
 - `USE_MOCK` 仍为 `true`
 - `API_KEY` 为空或无效
-- ModelScope 限流（HTTP 429）
+- DeepSeek 限流（HTTP 429）
 - 模型 ID 不对
 - 模拟器网络不可用
 

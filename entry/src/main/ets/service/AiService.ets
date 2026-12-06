@@ -48,17 +48,12 @@ interface ApiChatResponse {
   choices: ApiChatChoice[];
 }
 
-interface ThinkingConfig {
-  type: string;
-}
-
 interface ChatBody {
   model: string;
   messages: ChatMessage[];
   temperature: number;
   max_tokens: number;
   stream: boolean;
-  thinking: ThinkingConfig;
 }
 
 function delay(ms: number): Promise<void> {
@@ -192,8 +187,7 @@ export class AiService {
         ],
         temperature: 0.2,
         max_tokens: 4000,
-        stream: false,
-        thinking: { type: 'disabled' }
+        stream: false
       };
 
       const options: http.HttpRequestOptions = {
