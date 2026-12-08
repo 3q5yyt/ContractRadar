@@ -32,7 +32,16 @@ public class ReportPdfService {
 
     private String buildHtml(ReportPdfRequest request) {
         StringBuilder html = new StringBuilder();
-        html.append("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\"/>");
+        html.append("<!DOCTYPE html [")
+                .append("<!ENTITY ldquo \"&#8220;\">")
+                .append("<!ENTITY rdquo \"&#8221;\">")
+                .append("<!ENTITY lsquo \"&#8216;\">")
+                .append("<!ENTITY rsquo \"&#8217;\">")
+                .append("<!ENTITY hellip \"&#8230;\">")
+                .append("<!ENTITY mdash \"&#8212;\">")
+                .append("<!ENTITY ndash \"&#8211;\">")
+                .append("<!ENTITY nbsp \"&#160;\">")
+                .append("]><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\"/>");
         html.append("<style>");
         html.append("@page { size: A4; margin: 13mm 14mm 14mm 14mm;")
                 .append("@bottom-center { content: \"合同雷达 · 租赁合同风险报告 · 第 \" counter(page) \" / \" counter(pages) \" 页\";")
@@ -167,6 +176,13 @@ public class ReportPdfService {
 
     private String text(String value) {
         String safe = HtmlUtils.htmlEscape(value == null ? "" : value);
+        safe = safe.replace("\u201c", "&#8220;")
+                .replace("\u201d", "&#8221;")
+                .replace("\u2018", "&#8216;")
+                .replace("\u2019", "&#8217;")
+                .replace("\u2026", "&#8230;")
+                .replace("\u2014", "&#8212;")
+                .replace("\u2013", "&#8211;");
         return safe.replace("\n", "<br/>");
     }
 }
