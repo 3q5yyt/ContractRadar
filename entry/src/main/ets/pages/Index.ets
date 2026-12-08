@@ -97,6 +97,22 @@ interface ReportPdfPayload {
   risks: ReportPdfRisk[];
 }
 
+interface ContractPdfClause {
+  title: string;
+  text: string;
+  changed: boolean;
+  originalText: string;
+}
+
+interface ContractPdfPayload {
+  contractName: string;
+  parties: string;
+  address: string;
+  signedDate: string;
+  source: string;
+  clauses: ContractPdfClause[];
+}
+
 function isClauseHeading(line: string): boolean {
   const text: string = line.trim();
   if (text.length < 3 || !text.startsWith('第')) {
@@ -247,6 +263,7 @@ struct Index {
   @State explainError: string = '';
   @State explainFromRisk: boolean = false;
   @State pdfExporting: boolean = false;
+  @State contractPdfExporting: boolean = false;
   private timerId: number = -1;
   private explainTimerId: number = -1;
   private diffScroller: Scroller = new Scroller();
@@ -1010,6 +1027,104 @@ struct Index {
       promptAction.showToast({ message: 'PDF 导出失败：' + (error as Error).message });
     } finally {
       this.pdfExporting = false;
+    }
+  }
+
+  isChangesOnlyContract(): boolean {
+    return this.analysis.contractId.startsWith('attachment_') ||
+      this.contract.id.startsWith('attachment_');
+  }
+
+  async exportRevisedContractPdf(): Promise<void> {
+    if (this.contractPdfExporting) {
+      return;
+    }
+    const acceptedRisks: RiskItem[] = this.getAcceptedRisks();
+    if (acceptedRisks.length === 0) {
+      promptAction.showToast({ message: '先接受至少一条修改建议' });
+      return;
+    }
+    this.contractPdfExporting = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const token: string = await UserService.getToken(context);
+      if (token.length === 0) {
+        promptAction.showToast({ message: '请先登录' });
+        return;
+      }
+      const changesOnly: boolean = this.isChangesOnlyContract();
+      const clauses: ContractPdfClause[] = [];
+      if (changesOnly) {
+        for (const risk of acceptedRisks) {
+          clauses.push({
+            title: risk.clauseTitle.length > 0 ? risk.clauseTitle : risk.title,
+            text: risk.revisedClause.length > 0 ? risk.revisedClause : risk.suggestion,
+            changed: true,
+            originalText: risk.clauseText
+          });
+        }
+      } else {
+        const usedRiskIds: string[] = [];
+        for (const clause of this.contract.clauses) {
+          let revisedText: string = clause.text;
+          let changed: boolean = false;
+          let originalText: string = '';
+          for (const risk of acceptedRisks) {
+            if (risk.clauseId === clause.id) {
+              revisedText = risk.revisedClause.length > 0 ? risk.revisedClause : clause.text;
+              changed = true;
+              originalText = risk.clauseText;
+              usedRiskIds.push(risk.id);
+              break;
+            }
+          }
+          clauses.push({
+            title: clause.title,
+            text: revisedText,
+            changed: changed,
+            originalText: originalText
+          });
+        }
+        for (const risk of acceptedRisks) {
+          if (usedRiskIds.indexOf(risk.id) < 0) {
+            clauses.push({
+              title: risk.clauseTitle.length > 0 ? risk.clauseTitle : risk.title,
+              text: risk.revisedClause.length > 0 ? risk.revisedClause : risk.suggestion,
+              changed: true,
+              originalText: risk.clauseText
+            });
+          }
+        }
+      }
+
+      const payload: ContractPdfPayload = {
+        contractName: changesOnly ? this.analysis.contractName : this.contract.name,
+        parties: changesOnly ? '' : this.contract.parties,
+        address: changesOnly ? '' : this.contract.address,
+        signedDate: changesOnly ? '' : this.contract.signedDate,
+        source: changesOnly ? 'changes' : 'full',
+        clauses: clauses
+      };
+      const pdfBuffer: ArrayBuffer = await BackendService.exportRevisedContractPdf(token, JSON.stringify(payload));
+      const documentPicker = new picker.DocumentViewPicker(context);
+      const options = new picker.DocumentSaveOptions();
+      options.newFileNames = [changesOnly ? '合同修订条款汇总.pdf' : '房屋租赁合同_修订版.pdf'];
+      const uris: string[] = await documentPicker.save(options);
+      if (uris.length === 0) {
+        return;
+      }
+      const file = fileIo.openSync(uris[0],
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(file.fd, pdfBuffer);
+      } finally {
+        fileIo.closeSync(file);
+      }
+      promptAction.showToast({ message: changesOnly ? '修订条款 PDF 已导出' : '修订版合同 PDF 已导出' });
+    } catch (error) {
+      promptAction.showToast({ message: '合同 PDF 导出失败：' + (error as Error).message });
+    } finally {
+      this.contractPdfExporting = false;
     }
   }
 
@@ -2612,14 +2727,28 @@ struct Index {
               .shadow({ radius: 10, color: '#08123B36', offsetY: 3 })
             }, (risk: RiskItem) => risk.id)
 
-            Button('导出风险报告')
+            Button(this.contractPdfExporting ? '正在生成合同...'
+              : (this.isChangesOnlyContract() ? '导出修订条款 PDF' : '导出修订版合同 PDF'))
               .width('100%')
               .height(46)
               .fontSize(14)
+              .fontWeight(FontWeight.Medium)
               .fontColor('#FFFFFF')
               .backgroundColor(COLOR_NAVY)
               .borderRadius(23)
               .margin({ top: 16 })
+              .enabled(!this.contractPdfExporting)
+              .onClick(() => this.exportRevisedContractPdf())
+
+            Button('导出风险报告')
+              .width('100%')
+              .height(44)
+              .fontSize(13)
+              .fontColor(COLOR_NAVY)
+              .backgroundColor(COLOR_CARD)
+              .border({ width: 1, color: COLOR_BORDER })
+              .borderRadius(22)
+              .margin({ top: 10 })
               .onClick(() => this.openReport())
           }
         }
@@ -2963,6 +3092,18 @@ struct Index {
             .margin({ top: 18 })
             .enabled(!this.pdfExporting)
             .onClick(() => this.exportReportPdf())
+
+          Button(this.contractPdfExporting ? '正在生成合同...'
+            : (this.isChangesOnlyContract() ? '导出修订条款 PDF' : '导出修订版合同 PDF'))
+            .width('100%')
+            .height(44)
+            .fontSize(13)
+            .fontColor(COLOR_NAVY)
+            .backgroundColor(COLOR_SOFT)
+            .borderRadius(22)
+            .margin({ top: 10 })
+            .enabled(!this.contractPdfExporting)
+            .onClick(() => this.exportRevisedContractPdf())
 
           Button('复制报告全文')
             .width('100%')

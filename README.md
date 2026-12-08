@@ -44,6 +44,7 @@ ContractRadar/
 │   │   ├── mapper/                   MyBatis-Plus Mapper
 │   │   ├── service/AiProxyService    文本/视觉/文档 AI 代理
 │   │   ├── service/ReportPdfService  A4 风险报告 PDF 生成
+│   │   ├── service/ContractPdfService 修订版合同 PDF 生成
 │   │   └── service/DataInitializer   种子数据
 │   └── src/main/resources/
 │       ├── application.yml           H2 默认，MySQL profile
@@ -205,6 +206,7 @@ DELETE /api/client/analyses        需要客户端 token，清空当前用户记
 POST   /api/client/feedback        需要客户端 token
 POST   /api/client/ai/chat          需要客户端 token，AI 文本/图片/文档代理
 POST   /api/client/reports/pdf      需要客户端 token，生成 A4 PDF 风险报告
+POST   /api/client/contracts/revised/pdf  需要客户端 token，导出修订版合同 PDF
 ```
 
 客户端 token 通过 `Authorization: Bearer <token>` 传递，账号和历史记录按用户隔离。
@@ -253,7 +255,7 @@ ai:
 1. **0:00–0:40 登录并导入合同**：在“我的”登录 `student01 / 123456`，回到首页点击“开始审查”，进入导入页；可演示 TXT/粘贴、PDF/Word、合同图片，也可以直接使用标准合同。
 2. **0:30–2:00 合同分析**：风险分、风险分布、风险条款；点开“提前退租押金不退”。
 3. **2:00–2:30 条款解释**：返回分析页，展开条款，点一条无风险条款展示解释。
-4. **2:30–3:40 建议修订版 + 对比**：接受 3–4 条建议，生成对比，展示差异和风险分下降。
+4. **2:30–3:40 建议修订版 + 对比**：接受 3–4 条建议，生成对比，展示差异和风险分下降；可导出修订版合同 PDF。
 5. **3:40–4:40 谈判助手**：复制一条话术。
 6. **4:40–5:30 导出报告**：生成 A4 PDF 报告并保存到模拟器文件系统。
 7. **5:30–6:00 历史记录**：展示本地保存的分析记录。
@@ -266,6 +268,7 @@ ai:
 - AI 分析由后端代理；需要在管理端“AI 设置”保存 Key，或设置 `DEEPSEEK_API_KEY` 兜底，否则客户端回退到本地分析。
 - 合同导入支持 TXT、文本粘贴、PDF、Word、JPG、PNG；图片和多页 PDF 的解析质量依赖模型。
 - 报告支持导出 A4 PDF，也可以在页面复制全文。
+- 标准合同/TXT 可导出完整修订版合同；PDF/图片合同只保存了解析后的条款，因此只能导出已接受的修订条款汇总。
 - 客户端底部导航为“首页 / 历史 / 我的”，登录、注册和个人信息在“我的”中。
 - 法条库是内置的小型集合，不是完整法律数据库。
 - MySQL 模式需要本机或 Docker 中的 MySQL 8.0；默认 H2 模式无需额外安装。

@@ -122,6 +122,14 @@ export class BackendService {
   }
 
   static async exportReportPdf(token: string, body: string): Promise<ArrayBuffer> {
+    return BackendService.requestPdf('/api/client/reports/pdf', token, body);
+  }
+
+  static async exportRevisedContractPdf(token: string, body: string): Promise<ArrayBuffer> {
+    return BackendService.requestPdf('/api/client/contracts/revised/pdf', token, body);
+  }
+
+  private static async requestPdf(path: string, token: string, body: string): Promise<ArrayBuffer> {
     const httpRequest = http.createHttp();
     try {
       const header: Record<string, string> = {
@@ -136,7 +144,7 @@ export class BackendService {
         connectTimeout: 15000,
         readTimeout: 60000
       };
-      const url: string = BackendConfig.BASE_URL + '/api/client/reports/pdf';
+      const url: string = BackendConfig.BASE_URL + path;
       const response = await httpRequest.request(url, options);
       if (response.responseCode !== 200) {
         throw new Error('PDF 生成失败（HTTP ' + response.responseCode.toString() + '）');

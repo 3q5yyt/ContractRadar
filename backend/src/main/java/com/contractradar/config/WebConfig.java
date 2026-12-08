@@ -26,7 +26,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(clientJwtInterceptor)
                 .addPathPatterns("/api/client/auth/me", "/api/client/profile",
                         "/api/client/analyses", "/api/client/analyses/**", "/api/client/feedback",
-                        "/api/client/ai/**", "/api/client/reports/**");
+                        "/api/client/ai/**", "/api/client/reports/**", "/api/client/contracts/**");
     }
 
     @Override
