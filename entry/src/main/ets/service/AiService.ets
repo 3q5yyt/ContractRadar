@@ -33,6 +33,18 @@ interface ApiAnalysis {
   risks: ApiRisk[];
 }
 
+interface ApiContractClause {
+  title: string;
+  text: string;
+}
+
+interface ApiContractExtraction {
+  contractName: string;
+  parties: string;
+  address: string;
+  clauses: ApiContractClause[];
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise<void>((resolve: () => void) => {
     setTimeout(() => {
@@ -187,6 +199,64 @@ export class AiService {
       throw new Error('解释内容为空');
     }
     return trimmed;
+  }
+
+  static async extractContractFromFile(contractName: string, context: common.UIAbilityContext,
+                                       attachmentBase64: string, attachmentName: string,
+                                       attachmentMime: string): Promise<Contract> {
+    const token: string = await UserService.getToken(context);
+    if (token.length === 0) {
+      throw new Error('请先登录');
+    }
+    const systemPrompt: string =
+      '你是租房合同结构化助手。请完整阅读附件中的租房合同，提取合同名称、甲乙双方、房屋地址和全部条款。' +
+      '不要遗漏条款，不要总结，不要改写条款正文。只输出 JSON，不要输出 Markdown，不要输出思考过程。JSON 结构：' +
+      '{"contractName":"合同名称","parties":"甲方…… 乙方……","address":"房屋地址","clauses":[{"title":"第一条 房屋基本情况","text":"条款正文"}]}';
+    const userPrompt: string =
+      '请提取附件中的租房合同，文件名为：' + attachmentName + '。只输出上述 JSON 结构。';
+    const messages: AiChatMessage[] = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt }
+    ];
+    hilog.info(0x0000, LOG_TAG, 'extract contract from file=%{public}s', attachmentName);
+    const content: string = await BackendService.aiChat(token, messages, attachmentBase64,
+      attachmentName, attachmentMime);
+    let parsed: ApiContractExtraction;
+    try {
+      parsed = JSON.parse(extractJsonContent(content)) as ApiContractExtraction;
+    } catch (error) {
+      throw new Error('合同条款解析失败');
+    }
+    if (parsed.clauses === undefined || parsed.clauses.length === 0) {
+      throw new Error('未提取到合同条款');
+    }
+    const clauses: Clause[] = [];
+    for (let i = 0; i < parsed.clauses.length && i < 40; i++) {
+      const item: ApiContractClause = parsed.clauses[i];
+      const title: string = item.title !== undefined && item.title.length > 0
+        ? item.title : '条款 ' + (i + 1).toString();
+      const text: string = item.text !== undefined ? item.text : '';
+      if (text.length > 0) {
+        clauses.push({
+          id: 'c' + (i + 1).toString(),
+          title: title,
+          text: text,
+          explanation: '导入条款，系统将结合合同上下文进行风险审查。'
+        });
+      }
+    }
+    if (clauses.length === 0) {
+      throw new Error('未提取到有效条款');
+    }
+    return {
+      id: 'extracted_' + Date.now().toString(),
+      name: parsed.contractName !== undefined && parsed.contractName.length > 0
+        ? parsed.contractName : (contractName.length > 0 ? contractName : '导入的合同'),
+      parties: parsed.parties !== undefined && parsed.parties.length > 0 ? parsed.parties : '甲方 / 乙方',
+      address: parsed.address !== undefined && parsed.address.length > 0 ? parsed.address : '地址未识别',
+      signedDate: '',
+      clauses: clauses
+    };
   }
 
   private static async analyzeWithApi(contract: Contract, context: common.UIAbilityContext,

@@ -231,6 +231,7 @@ struct Index {
   @State history: HistoryRecord[] = [];
   @State reportText: string = '';
   @State analyzing: boolean = false;
+  @State preparingContract: boolean = false;
   @State showAllClauses: boolean = false;
   @State elapsedSeconds: number = 0;
   @State loggedIn: boolean = false;
@@ -670,26 +671,62 @@ struct Index {
       this.screen = AppScreen.Profile;
       return;
     }
+    if (this.attachmentBase64.length > 0) {
+      this.startFileAnalysis();
+      return;
+    }
     this.acceptedRiskIds = [];
+    this.preparingContract = false;
     this.analyzing = true;
     this.screen = AppScreen.Analysis;
     this.startTimer();
     const context = getContext(this) as common.UIAbilityContext;
-    const task: Promise<AnalysisResult> = this.attachmentBase64.length > 0
-      ? AiService.analyzeFile(this.contract, context, this.attachmentBase64,
-        this.attachmentName, this.attachmentMime)
-      : AiService.analyze(this.contract, context);
-    task.then((result: AnalysisResult) => {
-      this.stopTimer();
-      this.analysis = result;
-      this.analyzing = false;
-      this.saveHistory();
+    AiService.analyze(this.contract, context).then((result: AnalysisResult) => {
+      this.finishAnalysis(result);
     }).catch(() => {
-      this.stopTimer();
-      this.analysis = SAMPLE_ANALYSIS;
-      this.analyzing = false;
-      this.saveHistory();
+      this.finishAnalysis(SAMPLE_ANALYSIS);
     });
+  }
+
+  async startFileAnalysis(): Promise<void> {
+    const context = getContext(this) as common.UIAbilityContext;
+    const base64: string = this.attachmentBase64;
+    const attachmentName: string = this.attachmentName;
+    const attachmentMime: string = this.attachmentMime;
+    const placeholder: Contract = this.contract;
+    this.acceptedRiskIds = [];
+    this.analyzing = true;
+    this.preparingContract = true;
+    this.screen = AppScreen.Analysis;
+    this.startTimer();
+    try {
+      const extracted: Contract = await AiService.extractContractFromFile(placeholder.name, context,
+        base64, attachmentName, attachmentMime);
+      this.contract = extracted;
+      this.attachmentBase64 = '';
+      this.attachmentName = '';
+      this.attachmentMime = '';
+      this.preparingContract = false;
+      const result: AnalysisResult = await AiService.analyze(extracted, context);
+      this.finishAnalysis(result);
+    } catch (error) {
+      this.preparingContract = false;
+      try {
+        const result: AnalysisResult = await AiService.analyzeFile(placeholder, context,
+          base64, attachmentName, attachmentMime);
+        this.finishAnalysis(result);
+      } catch (fallbackError) {
+        this.finishAnalysis(SAMPLE_ANALYSIS);
+      }
+    }
+  }
+
+  finishAnalysis(result: AnalysisResult): void {
+    this.stopTimer();
+    this.analysis = result;
+    this.analyzing = false;
+    this.preparingContract = false;
+    this.saveHistory();
   }
 
   openHistory(record: HistoryRecord): void {
@@ -1952,9 +1989,11 @@ struct Index {
       }
       .alignItems(VerticalAlign.Bottom)
 
-      Text(this.attachmentBase64.length > 0
-        ? '正在解析合同文件'
-        : '正在分析 ' + this.contract.clauses.length.toString() + ' 条条款')
+      Text(this.preparingContract
+        ? '正在提取合同全文...'
+        : (this.attachmentBase64.length > 0
+          ? '正在解析合同文件'
+          : '正在分析 ' + this.contract.clauses.length.toString() + ' 条条款'))
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
         .fontColor(COLOR_TEXT)
@@ -2134,7 +2173,7 @@ struct Index {
               this.RiskCard(risk)
             }, (risk: RiskItem) => risk.id)
 
-            if (this.attachmentBase64.length === 0) {
+            if (!this.isChangesOnlyContract()) {
               Button(this.showAllClauses ? '收起全部条款' : '查看全部 ' + this.contract.clauses.length.toString() + ' 条条款')
                 .width('100%')
                 .height(42)

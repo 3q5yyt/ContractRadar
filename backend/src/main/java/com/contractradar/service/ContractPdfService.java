@@ -35,7 +35,7 @@ public class ContractPdfService {
 
     private String buildHtml(ContractPdfRequest request) {
         boolean changesOnly = "changes".equals(request.source());
-        String title = changesOnly ? "合同修订条款汇总" : safe(request.contractName(), "房屋租赁合同");
+        String title = changesOnly ? "合同修订条款清单" : safe(request.contractName(), "房屋租赁合同");
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html [")
                 .append("<!ENTITY ldquo \"&#8220;\">")
@@ -48,8 +48,11 @@ public class ContractPdfService {
                 .append("<!ENTITY nbsp \"&#160;\">")
                 .append("]><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\"/>");
         html.append("<style>");
+        String footer = changesOnly
+                ? "合同修订条款清单 · 第 \" counter(page) \" / \" counter(pages) \" 页"
+                : "第 \" counter(page) \" / \" counter(pages) \" 页";
         html.append("@page { size: A4; margin: 18mm 18mm 18mm 18mm;")
-                .append("@bottom-center { content: \"合同雷达 · 修订版合同 · 第 \" counter(page) \" / \" counter(pages) \" 页\";")
+                .append("@bottom-center { content: \"").append(footer).append("\";")
                 .append(" font-family: 'NotoSansSC'; font-size: 8pt; color: #8a9792; } }");
         html.append("* { box-sizing: border-box; }");
         html.append("body { font-family: 'NotoSansSC', sans-serif; color: #1c2a28; font-size: 10pt; line-height: 1.75; margin: 0; }");
@@ -75,9 +78,15 @@ public class ContractPdfService {
         html.append(".revision-note { margin-top: 8px; color: #8a9792; font-size: 8pt; line-height: 1.6; }");
         html.append("</style></head><body>");
 
-        html.append("<div class=\"doc-head\"><div class=\"brand\">CONTRACT RADAR · REVISED COPY</div>");
+        html.append("<div class=\"doc-head\">");
+        if (changesOnly) {
+            html.append("<div class=\"brand\">CONTRACT RADAR · REVISION SUMMARY</div>");
+        }
         html.append("<div class=\"title-row\"><h1>").append(text(title)).append("</h1>");
-        html.append("<span class=\"badge\">").append(changesOnly ? "修订条款汇总" : "修订版").append("</span></div>");
+        if (changesOnly) {
+            html.append("<span class=\"badge\">修订条款清单</span>");
+        }
+        html.append("</div>");
         if (StringUtils.hasText(request.signedDate())) {
             html.append("<div class=\"meta\">签署日期：").append(text(request.signedDate())).append("</div>");
         }
@@ -92,7 +101,6 @@ public class ContractPdfService {
                 html.append("<div>房屋地址：").append(text(request.address())).append("</div>");
             }
             html.append("</div>");
-            html.append("<div class=\"revision-note\">本文件根据已接受的修改建议生成，仅用于签约前沟通和条款核对，不构成正式法律意见。</div>");
         } else {
             html.append("<div class=\"notice\">当前合同由文件解析生成，系统未保存完整合同条款。本文件只包含已接受的修订条款，不是完整合同正文。</div>");
             if (StringUtils.hasText(request.contractName())) {
@@ -103,16 +111,13 @@ public class ContractPdfService {
         List<ContractPdfClause> clauses = request.clauses();
         for (int i = 0; i < clauses.size(); i++) {
             ContractPdfClause clause = clauses.get(i);
-            html.append("<div class=\"clause").append(clause.changed() ? " changed" : "").append("\">");
+            boolean showChanged = changesOnly && clause.changed();
+            html.append("<div class=\"clause").append(showChanged ? " changed" : "").append("\">");
             html.append("<div class=\"clause-title\">").append(text(clause.title()));
-            if (clause.changed()) {
+            if (showChanged) {
                 html.append("<span class=\"changed-tag\">已修订</span>");
             }
             html.append("</div>");
-            if (changesOnly && StringUtils.hasText(clause.originalText())) {
-                html.append("<div class=\"original\"><span class=\"label\">原条款</span><br/>")
-                        .append(text(clause.originalText())).append("</div>");
-            }
             html.append("<div class=\"clause-text\">").append(text(clause.text())).append("</div>");
             html.append("</div>");
         }
