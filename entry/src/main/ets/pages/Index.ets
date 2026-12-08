@@ -211,6 +211,7 @@ struct Index {
   @State explainLoading: boolean = false;
   @State explainUsingFallback: boolean = false;
   @State explainError: string = '';
+  @State explainFromRisk: boolean = false;
   private timerId: number = -1;
   private explainTimerId: number = -1;
   private diffScroller: Scroller = new Scroller();
@@ -672,8 +673,10 @@ struct Index {
     if (this.screen === AppScreen.Analysis || this.screen === AppScreen.History ||
       this.screen === AppScreen.Guide || this.screen === AppScreen.ImportContract) {
       this.screen = AppScreen.Home;
-    } else if (this.screen === AppScreen.Risk || this.screen === AppScreen.ClauseExplain) {
+    } else if (this.screen === AppScreen.Risk) {
       this.screen = AppScreen.Analysis;
+    } else if (this.screen === AppScreen.ClauseExplain) {
+      this.screen = this.explainFromRisk ? AppScreen.Risk : AppScreen.Analysis;
     } else if (this.screen === AppScreen.Revision || this.screen === AppScreen.Diff ||
       this.screen === AppScreen.Negotiation || this.screen === AppScreen.Report) {
       this.screen = AppScreen.Analysis;
@@ -704,6 +707,7 @@ struct Index {
   }
 
   openClause(clause: Clause): void {
+    this.explainFromRisk = false;
     this.explainClauseId = clause.id;
     this.explainClauseTitle = clause.title;
     this.explainClauseText = clause.text;
@@ -715,6 +719,17 @@ struct Index {
     this.stopExplainTyping();
     this.screen = AppScreen.ClauseExplain;
     this.loadClauseExplanation();
+  }
+
+  openRiskExplanation(risk: RiskItem): void {
+    const clause: Clause = {
+      id: risk.clauseId,
+      title: risk.clauseTitle,
+      text: risk.clauseText.length > 0 ? risk.clauseText : risk.title,
+      explanation: risk.reason
+    };
+    this.openClause(clause);
+    this.explainFromRisk = true;
   }
 
   async loadClauseExplanation(): Promise<void> {
@@ -2156,6 +2171,16 @@ struct Index {
           .onClick(() => {
             this.setAccepted(risk.id, !this.isAccepted(risk.id));
           })
+
+        Button('查看 AI 条款解释')
+          .width('100%')
+          .height(44)
+          .fontSize(13)
+          .fontColor(COLOR_NAVY)
+          .backgroundColor(COLOR_SOFT)
+          .borderRadius(22)
+          .margin({ top: 10 })
+          .onClick(() => this.openRiskExplanation(risk))
 
         Button('查看合同对比')
           .width('100%')
