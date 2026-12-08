@@ -58,6 +58,7 @@ enum AppScreen {
   Report,
   Guide,
   ImportContract,
+  ClauseExplain,
   History,
   Profile
 }
@@ -201,7 +202,17 @@ struct Index {
   @State attachmentBase64: string = '';
   @State attachmentName: string = '';
   @State attachmentMime: string = '';
+  @State explainClauseId: string = '';
+  @State explainClauseTitle: string = '';
+  @State explainClauseText: string = '';
+  @State explainFallback: string = '';
+  @State explainText: string = '';
+  @State explainDisplayText: string = '';
+  @State explainLoading: boolean = false;
+  @State explainUsingFallback: boolean = false;
+  @State explainError: string = '';
   private timerId: number = -1;
+  private explainTimerId: number = -1;
   private diffScroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
@@ -210,6 +221,7 @@ struct Index {
 
   aboutToDisappear(): void {
     this.stopTimer();
+    this.stopExplainTyping();
   }
 
   getGreeting(): string {
@@ -266,6 +278,32 @@ struct Index {
       clearInterval(this.timerId);
       this.timerId = -1;
     }
+  }
+
+  stopExplainTyping(): void {
+    if (this.explainTimerId !== -1) {
+      clearInterval(this.explainTimerId);
+      this.explainTimerId = -1;
+    }
+  }
+
+  startExplainTyping(text: string): void {
+    this.stopExplainTyping();
+    this.explainDisplayText = '';
+    if (text.length === 0) {
+      return;
+    }
+    const step: number = Math.max(1, Math.ceil(text.length / 80));
+    let index: number = 0;
+    this.explainTimerId = setInterval(() => {
+      index += step;
+      if (index >= text.length) {
+        this.explainDisplayText = text;
+        this.stopExplainTyping();
+      } else {
+        this.explainDisplayText = text.substring(0, index);
+      }
+    }, 24);
   }
 
   async loadHistory(): Promise<void> {
@@ -628,10 +666,13 @@ struct Index {
   }
 
   back(): void {
+    if (this.screen === AppScreen.ClauseExplain) {
+      this.stopExplainTyping();
+    }
     if (this.screen === AppScreen.Analysis || this.screen === AppScreen.History ||
       this.screen === AppScreen.Guide || this.screen === AppScreen.ImportContract) {
       this.screen = AppScreen.Home;
-    } else if (this.screen === AppScreen.Risk) {
+    } else if (this.screen === AppScreen.Risk || this.screen === AppScreen.ClauseExplain) {
       this.screen = AppScreen.Analysis;
     } else if (this.screen === AppScreen.Revision || this.screen === AppScreen.Diff ||
       this.screen === AppScreen.Negotiation || this.screen === AppScreen.Report) {
@@ -663,21 +704,56 @@ struct Index {
   }
 
   openClause(clause: Clause): void {
-    const risk = this.getRiskForClause(clause.id);
-    if (risk !== undefined) {
-      this.openRisk(risk.id);
-      return;
+    this.explainClauseId = clause.id;
+    this.explainClauseTitle = clause.title;
+    this.explainClauseText = clause.text;
+    this.explainFallback = clause.explanation;
+    this.explainText = '';
+    this.explainDisplayText = '';
+    this.explainError = '';
+    this.explainUsingFallback = false;
+    this.stopExplainTyping();
+    this.screen = AppScreen.ClauseExplain;
+    this.loadClauseExplanation();
+  }
+
+  async loadClauseExplanation(): Promise<void> {
+    this.stopExplainTyping();
+    this.explainText = '';
+    this.explainDisplayText = '';
+    this.explainError = '';
+    this.explainUsingFallback = false;
+    this.explainLoading = true;
+    const clause: Clause = {
+      id: this.explainClauseId,
+      title: this.explainClauseTitle,
+      text: this.explainClauseText,
+      explanation: this.explainFallback
+    };
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const answer: string = await AiService.explainClause(this.contract, clause, context);
+      this.explainText = answer;
+      this.startExplainTyping(answer);
+    } catch (error) {
+      const fallback: string = this.explainFallback.length > 0
+        ? this.explainFallback
+        : '暂时无法生成解释，请稍后重试。';
+      this.explainText = fallback;
+      this.explainUsingFallback = true;
+      this.explainError = 'AI 解释生成失败，已显示本地说明。';
+      this.startExplainTyping(fallback);
+    } finally {
+      this.explainLoading = false;
     }
-    AlertDialog.show({
-      title: clause.title,
-      message: clause.explanation,
-      alignment: DialogAlignment.Bottom,
-      confirm: {
-        value: '知道了',
-        action: () => {
-        }
-      }
-    });
+  }
+
+  openRiskFromExplanation(): void {
+    const risk = this.getRiskForClause(this.explainClauseId);
+    if (risk !== undefined) {
+      this.stopExplainTyping();
+      this.openRisk(risk.id);
+    }
   }
 
   isAccepted(riskId: string): boolean {
@@ -856,6 +932,8 @@ struct Index {
           this.GuideScreen()
         } else if (this.screen === AppScreen.ImportContract) {
           this.ImportContractScreen()
+        } else if (this.screen === AppScreen.ClauseExplain) {
+          this.ClauseExplanationScreen()
         } else if (this.screen === AppScreen.Profile) {
           this.ProfileScreen()
         } else {
@@ -2758,6 +2836,127 @@ struct Index {
         }
         .width('100%')
         .padding({ left: 16, right: 16, bottom: 28 })
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  ClauseExplanationScreen() {
+    Column() {
+      this.TopBar('条款解释', true)
+      Scroll() {
+        Column() {
+          Row() {
+            Text(this.explainUsingFallback ? '本地说明' : 'AI 解释')
+              .fontSize(10)
+              .fontColor(this.explainUsingFallback ? COLOR_AMBER : COLOR_GREEN)
+              .backgroundColor(this.explainUsingFallback ? COLOR_AMBER_BG : COLOR_GREEN_BG)
+              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+              .borderRadius(8)
+            Blank()
+            if (!this.explainLoading) {
+              Button('重新生成')
+                .height(30)
+                .fontSize(10)
+                .fontColor(COLOR_NAVY)
+                .backgroundColor(COLOR_SOFT)
+                .borderRadius(15)
+                .onClick(() => this.loadClauseExplanation())
+            }
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+
+          Text(this.explainClauseTitle)
+            .fontSize(22)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(COLOR_TEXT)
+            .margin({ top: 14 })
+
+          Text('原条款')
+            .fontSize(11)
+            .fontColor(COLOR_SECONDARY)
+            .margin({ top: 18 })
+          Text(this.explainClauseText)
+            .fontSize(13)
+            .fontColor(COLOR_TEXT)
+            .lineHeight(22)
+            .backgroundColor(COLOR_SOFT)
+            .padding(14)
+            .borderRadius(14)
+            .width('100%')
+            .margin({ top: 6 })
+
+          Text('条款解释')
+            .fontSize(15)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(COLOR_TEXT)
+            .margin({ top: 20, bottom: 8 })
+
+          if (this.explainLoading) {
+            Column() {
+              LoadingProgress()
+                .width(34)
+                .height(34)
+                .color(COLOR_NAVY)
+              Text('AI 正在解释这条款...')
+                .fontSize(11)
+                .fontColor(COLOR_SECONDARY)
+                .margin({ top: 10 })
+            }
+            .width('100%')
+            .backgroundColor(COLOR_CARD)
+            .padding({ top: 28, bottom: 28 })
+            .borderRadius(18)
+            .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+          } else {
+            if (this.explainError.length > 0) {
+              Text(this.explainError)
+                .fontSize(10)
+                .fontColor(COLOR_AMBER)
+                .lineHeight(16)
+                .margin({ bottom: 8 })
+            }
+            Text(this.explainDisplayText.length > 0 ? this.explainDisplayText : '暂无解释内容')
+              .fontSize(14)
+              .fontColor(COLOR_TEXT)
+              .lineHeight(24)
+              .width('100%')
+              .backgroundColor(COLOR_CARD)
+              .padding(18)
+              .borderRadius(18)
+              .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+          }
+
+          if (this.getRiskForClause(this.explainClauseId) !== undefined) {
+            Button('查看这条款的风险详情')
+              .width('100%')
+              .height(44)
+              .fontSize(13)
+              .fontColor(COLOR_NAVY)
+              .backgroundColor(COLOR_CARD)
+              .border({ width: 1, color: COLOR_BORDER })
+              .borderRadius(22)
+              .margin({ top: 16 })
+              .onClick(() => this.openRiskFromExplanation())
+          }
+
+          Text('条款解释由 AI 生成，仅用于帮助理解合同内容，不构成正式法律意见。')
+            .fontSize(10)
+            .fontColor(COLOR_MUTED)
+            .lineHeight(16)
+            .width('100%')
+            .textAlign(TextAlign.Center)
+            .margin({ top: 20 })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 10, bottom: 30 })
         .alignItems(HorizontalAlign.Start)
       }
       .width('100%')

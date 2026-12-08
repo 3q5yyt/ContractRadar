@@ -165,6 +165,30 @@ export class AiService {
     }
   }
 
+  static async explainClause(contract: Contract, clause: Clause,
+                             context: common.UIAbilityContext): Promise<string> {
+    const token: string = await UserService.getToken(context);
+    if (token.length === 0) {
+      throw new Error('请先登录');
+    }
+    const systemPrompt: string =
+      '你是租房合同解释助手。请用通俗中文解释给定条款，说明这条在讲什么、对承租人意味着什么、需要注意什么。' +
+      '不要给出正式法律意见，不要输出 Markdown 标题，控制在 300 字以内。';
+    const userPrompt: string =
+      '合同名称：' + contract.name + '\n条款标题：' + clause.title + '\n条款正文：' + clause.text;
+    const messages: AiChatMessage[] = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt }
+    ];
+    hilog.info(0x0000, LOG_TAG, 'explain clause=%{public}s', clause.title);
+    const content: string = await BackendService.aiChat(token, messages, '', '', '');
+    const trimmed: string = content.trim();
+    if (trimmed.length === 0) {
+      throw new Error('解释内容为空');
+    }
+    return trimmed;
+  }
+
   private static async analyzeWithApi(contract: Contract, context: common.UIAbilityContext,
                                       attachmentBase64: string, attachmentName: string,
                                       attachmentMime: string): Promise<AnalysisResult> {
