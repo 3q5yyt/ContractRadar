@@ -133,6 +133,18 @@ function normalizeLevel(level: string): string {
   return 'medium';
 }
 
+function isNormalObligationRisk(risk: RiskItem): boolean {
+  if (risk.level !== 'low' || risk.riskType !== '其他') {
+    return false;
+  }
+  const text: string = risk.title + risk.clauseText + risk.reason;
+  const normalObligation: boolean = text.includes('饲养宠物') || text.includes('改变房屋结构') ||
+    text.includes('保持房屋整洁') || text.includes('按时支付租金');
+  const concreteHarm: boolean = text.includes('押金') || text.includes('违约金') ||
+    text.includes('解除') || text.includes('赔偿');
+  return normalObligation && !concreteHarm;
+}
+
 function levelImpact(level: string): number {
   if (level === 'high') {
     return 10;
@@ -275,13 +287,21 @@ export class AiService {
     const isFile: boolean = attachmentBase64.length > 0;
     const systemPrompt: string = isFile
       ? '你是租房合同风险审查助手。请阅读附件中的租房合同，从承租人角度识别押金、租金、违约金、维修责任、转租、提前解约、免责、争议管辖等风险。' +
-        '必须逐条检查全部条款，输出所有有合同文本依据的风险，最多 12 条；不要遗漏，也不要虚构。' +
+        '只输出对承租人造成实质不利后果的条款，宁缺毋滥，最多 10 条；不要为了凑数量虚构风险。' +
+        '不得把“不得饲养宠物”“不得改变房屋结构”“不得擅自转租”“按时交租”“保持整洁”等正常合同义务列为风险；' +
+        '只有当这些义务同时附带押金全扣、高额违约金、单方解除等明显过重后果时，才指出该后果。' +
+        '每条风险必须说明具体不利后果（金额、权利受限或责任扩大）；仅凭“可能被扩大解释”而没有明确不利约定的，不要输出。' +
+        '法条必须与该风险直接相关；没有直接依据就返回空数组，不要用泛泛的全面履行条款凑数。' +
         '每条 reason、consequence、suggestion 不超过 80 字；每条风险最多 2 条谈判话术。' +
         '如果无法确定条款编号，clauseId 返回空字符串；clauseText 返回风险条款原文，不超过 200 字。' +
         '只输出 JSON，不要输出 Markdown，不要输出思考过程。JSON 结构：' +
         '{"overallScore":0-100,"summary":"一句话结论","risks":[{"clauseId":"","clauseText":"风险条款原文","riskType":"押金与租金","level":"high|medium|low","title":"风险标题","reason":"风险原因","consequence":"可能后果","suggestion":"修改建议","revisedClause":"修改后的条款","legalBasis":["law585"],"negotiation":[{"tone":"温和","text":"谈判话术"}]}]}'
       : '你是租房合同风险审查助手。请从承租人角度分析合同条款，识别押金、租金、违约金、维修责任、转租、提前解约、免责、争议管辖等风险。' +
-        '必须逐条检查全部条款，输出所有有合同文本依据的风险，最多 12 条；不要遗漏，也不要虚构。' +
+        '只输出对承租人造成实质不利后果的条款，宁缺毋滥，最多 10 条；不要为了凑数量虚构风险。' +
+        '不得把“不得饲养宠物”“不得改变房屋结构”“不得擅自转租”“按时交租”“保持整洁”等正常合同义务列为风险；' +
+        '只有当这些义务同时附带押金全扣、高额违约金、单方解除等明显过重后果时，才指出该后果。' +
+        '每条风险必须说明具体不利后果（金额、权利受限或责任扩大）；仅凭“可能被扩大解释”而没有明确不利约定的，不要输出。' +
+        '法条必须与该风险直接相关；没有直接依据就返回空数组，不要用泛泛的全面履行条款凑数。' +
         '每条 reason、consequence、suggestion 不超过 80 字；每条风险最多 2 条谈判话术。' +
         'clauseText 返回风险条款原文，不超过 200 字。只输出 JSON，不要输出 Markdown，不要输出思考过程。JSON 结构：' +
         '{"overallScore":0-100,"summary":"一句话结论","risks":[{"clauseId":"c5","clauseText":"风险条款原文","riskType":"押金与租金","level":"high|medium|low","title":"风险标题","reason":"风险原因","consequence":"可能后果","suggestion":"修改建议","revisedClause":"修改后的条款","legalBasis":["law585"],"negotiation":[{"tone":"温和","text":"谈判话术"}]}]}';
@@ -367,10 +387,16 @@ export class AiService {
         negotiation: negotiation,
         scoreImpact: levelImpact(level)
       };
-      risks.push(risk);
-    }
+        if (isNormalObligationRisk(risk)) {
+          if (level === 'low') {
+            lowCount--;
+          }
+          continue;
+        }
+        risks.push(risk);
+      }
 
-    if (risks.length === 0) {
+      if (risks.length === 0) {
       throw new Error('no valid risks');
     }
 
