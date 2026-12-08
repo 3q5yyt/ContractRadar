@@ -74,6 +74,7 @@ struct Index {
   @State elapsedSeconds: number = 0;
   @State loggedIn: boolean = false;
   @State sessionChecked: boolean = false;
+  @State navWidth: number = 0;
   @State currentUser: UserAccount = { id: 0, username: '', nickname: '', phone: '' };
   @State authMode: string = 'login';
   @State loginUsername: string = '';
@@ -121,6 +122,20 @@ struct Index {
       return this.currentUser.username;
     }
     return '同学';
+  }
+
+  getNavIndicatorX(): number {
+    if (this.navWidth <= 0) {
+      return 0;
+    }
+    let index: number = 0;
+    if (this.screen === AppScreen.History) {
+      index = 1;
+    } else if (this.screen === AppScreen.Profile) {
+      index = 2;
+    }
+    const itemWidth: number = this.navWidth / 3;
+    return itemWidth * index + itemWidth / 2 - 23;
   }
 
   startTimer(): void {
@@ -2954,9 +2969,32 @@ struct Index {
   BottomNav() {
     Column() {
       Row() {
-        this.NavItem('首页', AppScreen.Home, $r('app.media.tab_home_on'), $r('app.media.tab_home_off'))
-        this.NavItem('历史', AppScreen.History, $r('app.media.tab_history_on'), $r('app.media.tab_history_off'))
-        this.NavItem('我的', AppScreen.Profile, $r('app.media.tab_profile_on'), $r('app.media.tab_profile_off'))
+        Stack({ alignContent: Alignment.TopStart }) {
+          Row()
+            .width(46)
+            .height(30)
+            .backgroundColor(COLOR_SOFT)
+            .borderRadius(15)
+            .opacity(this.navWidth > 0 ? 1 : 0)
+            .position({ x: 0, y: 7 })
+            .translate({ x: this.getNavIndicatorX() })
+            .animation({ duration: 280, curve: Curve.EaseInOut })
+
+          Row() {
+            this.NavItem('首页', AppScreen.Home, $r('app.media.tab_home_on'), $r('app.media.tab_home_off'))
+            this.NavItem('历史', AppScreen.History, $r('app.media.tab_history_on'),
+              $r('app.media.tab_history_off'))
+            this.NavItem('我的', AppScreen.Profile, $r('app.media.tab_profile_on'),
+              $r('app.media.tab_profile_off'))
+          }
+          .width('100%')
+          .height('100%')
+        }
+        .width('100%')
+        .height(64)
+        .onAreaChange((oldValue: Area, newValue: Area) => {
+          this.navWidth = Number(newValue.width);
+        })
       }
       .width('100%')
       .height(64)
@@ -2975,19 +3013,28 @@ struct Index {
   NavItem(label: string, target: AppScreen, iconOn: Resource, iconOff: Resource) {
     Column() {
       Stack() {
-        Image(this.screen === target ? iconOn : iconOff)
+        Image(iconOn)
           .width(24)
           .height(24)
+          .opacity(this.screen === target ? 1 : 0)
+          .scale({ x: this.screen === target ? 1 : 0.9, y: this.screen === target ? 1 : 0.9 })
+          .animation({ duration: 220, curve: Curve.EaseOut })
+        Image(iconOff)
+          .width(24)
+          .height(24)
+          .opacity(this.screen === target ? 0 : 1)
+          .scale({ x: this.screen === target ? 0.9 : 1, y: this.screen === target ? 0.9 : 1 })
+          .animation({ duration: 220, curve: Curve.EaseOut })
       }
-      .width(42)
-      .height(30)
-      .backgroundColor(this.screen === target ? COLOR_SOFT : '#00000000')
-      .borderRadius(12)
+      .width(24)
+      .height(24)
+
       Text(label)
         .fontSize(10)
         .fontWeight(this.screen === target ? FontWeight.Medium : FontWeight.Normal)
         .fontColor(this.screen === target ? COLOR_NAVY : COLOR_MUTED)
-        .margin({ top: 3 })
+        .margin({ top: 5 })
+        .animation({ duration: 220, curve: Curve.EaseOut })
     }
     .layoutWeight(1)
     .height('100%')
