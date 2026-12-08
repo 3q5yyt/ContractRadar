@@ -2035,7 +2035,7 @@ struct Index {
                     .fontSize(34)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.getScoreColor())
-                  Text('风险分')
+                  Text(this.acceptedRiskIds.length > 0 ? '估算分' : '风险分')
                     .fontSize(10)
                     .fontColor(COLOR_SECONDARY)
                 }
@@ -2596,7 +2596,7 @@ struct Index {
             }
             .layoutWeight(1)
             Column() {
-              Text('修改后')
+              Text('估算分')
                 .fontSize(10)
                 .fontColor(COLOR_SECONDARY)
               Text(this.getCurrentScore().toString())
@@ -2656,7 +2656,7 @@ struct Index {
               .fontSize(20)
               .fontColor(COLOR_MUTED)
             Column() {
-              Text('修改后')
+              Text('估算分')
                 .fontSize(10)
                 .fontColor(COLOR_SECONDARY)
               Text(this.getCurrentScore().toString())
@@ -2671,6 +2671,14 @@ struct Index {
           .padding(18)
           .borderRadius(22)
           .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
+
+          if (this.acceptedRiskIds.length > 0) {
+            Text('估算分按已接受建议计算，不等于重新审查修订版合同的结果。')
+              .fontSize(9)
+              .fontColor(COLOR_MUTED)
+              .lineHeight(15)
+              .margin({ top: 8 })
+          }
 
           if (this.getAcceptedRisks().length === 0) {
             this.EmptyState('还没有接受任何修改', '回到建议修订版，打开至少一条建议')
@@ -2923,7 +2931,7 @@ struct Index {
                   .fontSize(34)
                   .fontWeight(FontWeight.Bold)
                   .fontColor('#FFFFFF')
-                Text('当前')
+                Text('估算')
                   .fontSize(10)
                   .fontColor('#C9D9D3')
               }
