@@ -121,6 +121,32 @@ export class BackendService {
     await BackendService.request('/api/client/analyses', http.RequestMethod.DELETE, token, '');
   }
 
+  static async exportReportPdf(token: string, body: string): Promise<ArrayBuffer> {
+    const httpRequest = http.createHttp();
+    try {
+      const header: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      };
+      const options: http.HttpRequestOptions = {
+        method: http.RequestMethod.POST,
+        header: header,
+        extraData: body,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER,
+        connectTimeout: 15000,
+        readTimeout: 60000
+      };
+      const url: string = BackendConfig.BASE_URL + '/api/client/reports/pdf';
+      const response = await httpRequest.request(url, options);
+      if (response.responseCode !== 200) {
+        throw new Error('PDF 生成失败（HTTP ' + response.responseCode.toString() + '）');
+      }
+      return response.result as ArrayBuffer;
+    } finally {
+      httpRequest.destroy();
+    }
+  }
+
   static async aiChat(token: string, messages: AiChatMessage[], attachmentBase64: string,
                       attachmentName: string, attachmentMime: string): Promise<string> {
     const body: string = JSON.stringify({

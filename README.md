@@ -43,10 +43,12 @@ ContractRadar/
 │   │   ├── entity/                   实体
 │   │   ├── mapper/                   MyBatis-Plus Mapper
 │   │   ├── service/AiProxyService    文本/视觉/文档 AI 代理
+│   │   ├── service/ReportPdfService  A4 风险报告 PDF 生成
 │   │   └── service/DataInitializer   种子数据
 │   └── src/main/resources/
 │       ├── application.yml           H2 默认，MySQL profile
-│       └── schema.sql                建表脚本
+│       ├── schema.sql                建表脚本
+│       └── fonts/                    PDF 中文字体（Noto Sans SC，OFL）
 ├── admin-web/                        Vue 3 管理端
 │   └── src/
 │       ├── api/http.js               Axios 封装
@@ -202,6 +204,7 @@ POST   /api/client/analyses        需要客户端 token，保存分析记录
 DELETE /api/client/analyses        需要客户端 token，清空当前用户记录
 POST   /api/client/feedback        需要客户端 token
 POST   /api/client/ai/chat          需要客户端 token，AI 文本/图片/文档代理
+POST   /api/client/reports/pdf      需要客户端 token，生成 A4 PDF 风险报告
 ```
 
 客户端 token 通过 `Authorization: Bearer <token>` 传递，账号和历史记录按用户隔离。
@@ -252,7 +255,7 @@ ai:
 3. **2:00–2:30 条款解释**：返回分析页，展开条款，点一条无风险条款展示解释。
 4. **2:30–3:40 建议修订版 + 对比**：接受 3–4 条建议，生成对比，展示差异和风险分下降。
 5. **3:40–4:40 谈判助手**：复制一条话术。
-6. **4:40–5:30 导出报告**：生成并复制报告。
+6. **4:40–5:30 导出报告**：生成 A4 PDF 报告并保存到模拟器文件系统。
 7. **5:30–6:00 历史记录**：展示本地保存的分析记录。
 
 管理端演示：登录 → 数据看板 → 用户管理 → 合同模板 → 风险规则 → 法条库 → 分析与反馈。
@@ -262,7 +265,7 @@ ai:
 - 客户端账号、资料和分析历史已经走后端；合同模板/法条仍使用客户端内置数据。
 - AI 分析由后端代理；需要在管理端“AI 设置”保存 Key，或设置 `DEEPSEEK_API_KEY` 兜底，否则客户端回退到本地分析。
 - 合同导入支持 TXT、文本粘贴、PDF、Word、JPG、PNG；图片和多页 PDF 的解析质量依赖模型。
-- 报告导出为文本/Markdown，不是 PDF。
+- 报告支持导出 A4 PDF，也可以在页面复制全文。
 - 客户端底部导航为“首页 / 历史 / 我的”，登录、注册和个人信息在“我的”中。
 - 法条库是内置的小型集合，不是完整法律数据库。
 - MySQL 模式需要本机或 Docker 中的 MySQL 8.0；默认 H2 模式无需额外安装。
@@ -271,5 +274,5 @@ ai:
 
 - 合同模板、法条库改为从后端加载。
 - 增加劳动合同、装修合同模板。
-- 报告导出 PDF / 长图。
+- 报告长图分享和更多 PDF 主题模板。
 - 用真实用户测试校准风险分类和话术。

@@ -44,6 +44,7 @@ import {
 import { AiService } from '../service/AiService';
 import { copyText } from '../service/ClipboardService';
 import { diffText } from '../service/DiffService';
+import { BackendService } from '../service/BackendService';
 import { HistoryService } from '../service/HistoryService';
 import { buildReport } from '../service/ReportService';
 import { UserService } from '../service/UserService';
@@ -61,6 +62,39 @@ enum AppScreen {
   ClauseExplain,
   History,
   Profile
+}
+
+interface ReportPdfNegotiation {
+  tone: string;
+  text: string;
+}
+
+interface ReportPdfRisk {
+  level: string;
+  riskType: string;
+  title: string;
+  clauseTitle: string;
+  clauseText: string;
+  reason: string;
+  consequence: string;
+  suggestion: string;
+  revisedClause: string;
+  accepted: boolean;
+  legalBases: string[];
+  negotiation: ReportPdfNegotiation[];
+}
+
+interface ReportPdfPayload {
+  contractName: string;
+  analyzedAt: string;
+  originalScore: number;
+  currentScore: number;
+  highCount: number;
+  mediumCount: number;
+  lowCount: number;
+  summary: string;
+  acceptedCount: number;
+  risks: ReportPdfRisk[];
 }
 
 function isClauseHeading(line: string): boolean {
@@ -212,6 +246,7 @@ struct Index {
   @State explainUsingFallback: boolean = false;
   @State explainError: string = '';
   @State explainFromRisk: boolean = false;
+  @State pdfExporting: boolean = false;
   private timerId: number = -1;
   private explainTimerId: number = -1;
   private diffScroller: Scroller = new Scroller();
@@ -902,6 +937,80 @@ struct Index {
   openReport(): void {
     this.reportText = buildReport(this.contract, this.analysis, this.acceptedRiskIds, this.getCurrentScore());
     this.screen = AppScreen.Report;
+  }
+
+  async exportReportPdf(): Promise<void> {
+    if (this.pdfExporting) {
+      return;
+    }
+    this.pdfExporting = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const token: string = await UserService.getToken(context);
+      if (token.length === 0) {
+        promptAction.showToast({ message: '请先登录' });
+        return;
+      }
+      const risks: ReportPdfRisk[] = [];
+      for (const risk of this.analysis.risks) {
+        const legalBases: string[] = [];
+        for (const basisId of risk.legalBasisIds) {
+          const basis: LegalBasis = getLegalBasis(basisId);
+          legalBases.push(basis.law + basis.article + '：' + basis.text);
+        }
+        const negotiation: ReportPdfNegotiation[] = [];
+        for (const script of risk.negotiation) {
+          negotiation.push({ tone: script.tone, text: script.text });
+        }
+        risks.push({
+          level: risk.level,
+          riskType: risk.riskType,
+          title: risk.title,
+          clauseTitle: risk.clauseTitle,
+          clauseText: risk.clauseText,
+          reason: risk.reason,
+          consequence: risk.consequence,
+          suggestion: risk.suggestion,
+          revisedClause: risk.revisedClause,
+          accepted: this.isAccepted(risk.id),
+          legalBases: legalBases,
+          negotiation: negotiation
+        });
+      }
+      const payload: ReportPdfPayload = {
+        contractName: this.contract.name,
+        analyzedAt: this.analysis.analyzedAt,
+        originalScore: this.analysis.overallScore,
+        currentScore: this.getCurrentScore(),
+        highCount: this.analysis.highCount,
+        mediumCount: this.analysis.mediumCount,
+        lowCount: this.analysis.lowCount,
+        summary: this.analysis.summary,
+        acceptedCount: this.acceptedRiskIds.length,
+        risks: risks
+      };
+
+      const pdfBuffer: ArrayBuffer = await BackendService.exportReportPdf(token, JSON.stringify(payload));
+      const documentPicker = new picker.DocumentViewPicker(context);
+      const options = new picker.DocumentSaveOptions();
+      options.newFileNames = ['租房合同风险报告.pdf'];
+      const uris: string[] = await documentPicker.save(options);
+      if (uris.length === 0) {
+        return;
+      }
+      const file = fileIo.openSync(uris[0],
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(file.fd, pdfBuffer);
+      } finally {
+        fileIo.closeSync(file);
+      }
+      promptAction.showToast({ message: 'PDF 报告已导出' });
+    } catch (error) {
+      promptAction.showToast({ message: 'PDF 导出失败：' + (error as Error).message });
+    } finally {
+      this.pdfExporting = false;
+    }
   }
 
   copyToClipboard(text: string): void {
@@ -2843,14 +2952,27 @@ struct Index {
             .alignItems(HorizontalAlign.Start)
           }, (risk: RiskItem) => 'report_neg_' + risk.id)
 
-          Button('复制报告全文')
+          Button(this.pdfExporting ? '正在生成 PDF...' : '导出 PDF 报告')
             .width('100%')
             .height(46)
             .fontSize(14)
+            .fontWeight(FontWeight.Medium)
             .fontColor('#FFFFFF')
             .backgroundColor(COLOR_NAVY)
             .borderRadius(23)
             .margin({ top: 18 })
+            .enabled(!this.pdfExporting)
+            .onClick(() => this.exportReportPdf())
+
+          Button('复制报告全文')
+            .width('100%')
+            .height(44)
+            .fontSize(13)
+            .fontColor(COLOR_NAVY)
+            .backgroundColor(COLOR_CARD)
+            .border({ width: 1, color: COLOR_BORDER })
+            .borderRadius(22)
+            .margin({ top: 10 })
             .onClick(() => this.copyToClipboard(this.reportText))
 
           Text('本报告由「合同雷达」生成，仅用于风险提示，不构成法律意见。')
