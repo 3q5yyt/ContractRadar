@@ -86,3 +86,39 @@ export interface UserAccount {
   nickname: string;
   phone: string;
 }
+
+export interface ContractTemplateInfo {
+  id: number;
+  name: string;
+  category: string;
+  content: string;
+  updatedAt: string;
+}
+
+export interface RiskRuleInfo {
+  id: number;
+  riskType: string;
+  keywords: string;
+  level: string;
+  explanation: string;
+  suggestion: string;
+  updatedAt: string;
+}
+
+export interface LawInfo {
+  id: number;
+  lawName: string;
+  articleNo: string;
+  content: string;
+  keywords: string;
+  effectiveDate: string;
+  updatedAt: string;
+}
+
+export interface AnalysisContextData {
+  templates: ContractTemplateInfo[];
+  riskRules: RiskRuleInfo[];
+  laws: LawInfo[];
+  disabledRiskTypes: string[];
+  disabledRules: RiskRuleInfo[];
+}

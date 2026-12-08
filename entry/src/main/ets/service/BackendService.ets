@@ -1,7 +1,7 @@
 import { http } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BackendConfig } from '../config/BackendConfig';
-import { AnalysisResult, UserAccount } from '../model/Models';
+import { AnalysisContextData, AnalysisResult, UserAccount } from '../model/Models';
 
 const LOG_TAG: string = 'CR_API';
 
@@ -90,6 +90,17 @@ export class BackendService {
     const text: string = await BackendService.request('/api/client/analyses', http.RequestMethod.GET, token, '');
     const envelope: ApiEnvelope<BackendAnalysisRecord[]> =
       JSON.parse(text) as ApiEnvelope<BackendAnalysisRecord[]>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data;
+  }
+
+  static async getAnalysisContext(token: string): Promise<AnalysisContextData> {
+    const text: string = await BackendService.request('/api/client/analysis-context',
+      http.RequestMethod.GET, token, '');
+    const envelope: ApiEnvelope<AnalysisContextData> =
+      JSON.parse(text) as ApiEnvelope<AnalysisContextData>;
     if (envelope.code !== 0) {
       throw new Error(envelope.message);
     }

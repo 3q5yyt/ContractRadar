@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AiConfig } from '../config/AiConfig';
 import { SAMPLE_ANALYSIS } from '../data/SampleData';
 import { AnalysisResult, CategoryScore, Clause, Contract, NegotiationScript, RiskItem } from '../model/Models';
+import { AnalysisContextService } from './AnalysisContextService';
 import { AiChatMessage, BackendService } from './BackendService';
 import { UserService } from './UserService';
 
@@ -85,8 +86,15 @@ function extractJsonContent(content: string): string {
   return text.trim();
 }
 
-function normalizeRiskType(riskType: string): string {
+function normalizeRiskType(riskType: string, knownTypes: string[]): string {
   const text: string = riskType.trim();
+  if (text.length > 0) {
+    for (const type of knownTypes) {
+      if (text === type || text.includes(type) || type.includes(text)) {
+        return type;
+      }
+    }
+  }
   if (text.includes('押金') || text.includes('租金')) {
     return '押金与租金';
   }
@@ -155,6 +163,28 @@ function levelImpact(level: string): number {
   return 3;
 }
 
+function legalBasisForRiskType(riskType: string): string[] {
+  if (riskType === '押金与租金') {
+    return ['law585', 'law497'];
+  }
+  if (riskType === '违约金') {
+    return ['law585'];
+  }
+  if (riskType === '维修责任') {
+    return ['law712', 'law713'];
+  }
+  if (riskType === '转租与退租') {
+    return ['law716'];
+  }
+  if (riskType === '提前解约') {
+    return ['law497', 'law577'];
+  }
+  if (riskType === '免责与争议') {
+    return ['law506', 'law497'];
+  }
+  return ['law509'];
+}
+
 export class AiService {
   static async analyze(contract: Contract, context: common.UIAbilityContext): Promise<AnalysisResult> {
     hilog.info(0x0000, LOG_TAG, 'analyze start useMock=%{public}s', AiConfig.USE_MOCK.toString());
@@ -166,9 +196,9 @@ export class AiService {
     try {
       return await AiService.analyzeWithApi(contract, context, '', '', '');
     } catch (error) {
-      hilog.error(0x0000, LOG_TAG, 'analyze failed: %{public}s', String(error));
-      await delay(600);
-      return SAMPLE_ANALYSIS;
+      hilog.error(0x0000, LOG_TAG, 'analyze failed, use local rules: %{public}s', String(error));
+      await delay(300);
+      return AiService.localAnalyze(contract);
     }
   }
 
@@ -187,6 +217,108 @@ export class AiService {
       await delay(600);
       return SAMPLE_ANALYSIS;
     }
+  }
+
+  /**
+   * 后端不可用时的离线兜底：按管理端规则关键词做基础条款匹配。
+   * 结果明确标记为 local，只用于保证演示可继续，不替代联网 AI 审查。
+   */
+  static localAnalyze(contract: Contract): AnalysisResult {
+    const risks: RiskItem[] = [];
+    const rules = AnalysisContextService.getRiskRules();
+    for (const rule of rules) {
+      if (AnalysisContextService.isRiskTypeDisabled(rule.riskType)) {
+        continue;
+      }
+      let matchedClause: Clause | undefined = undefined;
+      let bestScore: number = 0;
+      const keywords: string[] = rule.keywords.split(',');
+      for (const clause of contract.clauses) {
+        let score: number = 0;
+        for (const keyword of keywords) {
+          const word: string = keyword.trim();
+          if (word.length >= 2 && clause.text.includes(word)) {
+            score++;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          matchedClause = clause;
+        }
+      }
+      if (matchedClause === undefined) {
+        continue;
+      }
+      const level: string = normalizeLevel(rule.level);
+      risks.push({
+        id: 'local_' + rule.id.toString() + '_' + risks.length.toString(),
+        clauseId: matchedClause.id,
+        clauseTitle: matchedClause.title,
+        clauseText: matchedClause.text,
+        riskType: rule.riskType,
+        level: level,
+        title: rule.riskType + '条款需要重点核对',
+        reason: rule.explanation,
+        consequence: '可能增加承租人的履约负担或经济损失，建议签约前协商。',
+        suggestion: rule.suggestion,
+        revisedClause: matchedClause.text,
+        legalBasisIds: legalBasisForRiskType(rule.riskType),
+        negotiation: [{
+          tone: '温和',
+          text: '关于“' + rule.riskType + '”条款，能否按以下方式调整：' + rule.suggestion
+        }],
+        scoreImpact: levelImpact(level)
+      });
+    }
+
+    let highCount: number = 0;
+    let mediumCount: number = 0;
+    let lowCount: number = 0;
+    let overallScore: number = 100;
+    for (const risk of risks) {
+      if (risk.level === 'high') {
+        highCount++;
+      } else if (risk.level === 'medium') {
+        mediumCount++;
+      } else {
+        lowCount++;
+      }
+      overallScore = overallScore - risk.scoreImpact;
+    }
+    if (overallScore < 0) {
+      overallScore = 0;
+    }
+
+    const categoryNames: string[] = ['押金与租金', '违约金', '维修责任', '转租与退租', '提前解约', '免责与争议', '居住安宁'];
+    const categoryScores: CategoryScore[] = [];
+    for (const name of categoryNames) {
+      let count: number = 0;
+      let total: number = 0;
+      for (const risk of risks) {
+        if (risk.riskType === name) {
+          count++;
+          total = total + (risk.level === 'high' ? 90 : (risk.level === 'medium' ? 60 : 30));
+        }
+      }
+      categoryScores.push({ name: name, score: count > 0 ? Math.round(total / count) : 15 });
+    }
+
+    return {
+      contractId: contract.id,
+      contractName: contract.name,
+      analyzedAt: nowText(),
+      source: 'local',
+      overallScore: overallScore,
+      highCount: highCount,
+      mediumCount: mediumCount,
+      lowCount: lowCount,
+      summary: risks.length === 0
+        ? '当前为离线规则检查，未匹配到需要提示的条款；联网后可获取更完整的 AI 分析。'
+        : '当前为离线规则检查，按管理端启用的规则匹配到 ' + risks.length.toString() +
+          ' 条需要核对的条款；联网后可获取更完整的 AI 分析。',
+      categoryScores: categoryScores,
+      risks: risks
+    };
   }
 
   static async explainClause(contract: Contract, clause: Clause,
@@ -278,6 +410,7 @@ export class AiService {
     if (token.length === 0) {
       throw new Error('请先登录');
     }
+    await AnalysisContextService.refresh(context);
 
     let contractText: string = '';
     for (const clause of contract.clauses) {
@@ -308,11 +441,13 @@ export class AiService {
         'clauseText 返回风险条款原文，不超过 200 字。只输出 JSON，不要输出 Markdown，不要输出思考过程。JSON 结构：' +
         '{"overallScore":0-100,"summary":"一句话结论","risks":[{"clauseId":"c5","clauseText":"风险条款原文","riskType":"押金与租金","level":"high|medium|low","title":"风险标题","reason":"风险原因","consequence":"可能后果","suggestion":"修改建议","revisedClause":"修改后的条款","legalBasis":["law585"],"negotiation":[{"tone":"温和","text":"谈判话术"}]}]}';
 
+    const contextPrompt: string = '\n' + AnalysisContextService.getPromptRules() + '\n' +
+      AnalysisContextService.getPromptLaws();
     const userPrompt: string = isFile
       ? '请阅读附件中的租房合同，并严格按 JSON 输出分析结果。\n文件名：' + attachmentName +
-        '\n可选法条 id：law496、law497、law506、law509、law543、law577、law585、law710、law712、law713、law716、law733、law734、lawCPL35。'
+        contextPrompt
       : '请分析以下租房合同，并严格按 JSON 输出。\n\n合同名称：' + contract.name + '\n\n' + contractText +
-        '\n可选法条 id：law496、law497、law506、law509、law543、law577、law585、law710、law712、law713、law716、law733、law734、lawCPL35。';
+        contextPrompt;
 
     const messages: AiChatMessage[] = [
       { role: 'system', content: systemPrompt },
@@ -332,26 +467,29 @@ export class AiService {
     } catch (parseError) {
       throw new Error('invalid JSON content: ' + content.substring(0, 300));
     }
-    if (parsed.risks === undefined || parsed.risks.length === 0) {
-      throw new Error('empty risks');
+    if (parsed.risks === undefined) {
+      throw new Error('missing risks');
     }
 
     const fallbackClauseText: string = contract.clauses.length > 0 ? contract.clauses[0].text : '';
+    const knownTypes: string[] = AnalysisContextService.getKnownRiskTypes();
     const risks: RiskItem[] = [];
-    let highCount: number = 0;
-    let mediumCount: number = 0;
-    let lowCount: number = 0;
+    let removedImpact: number = 0;
 
     for (const apiRisk of parsed.risks) {
       const clauseId: string = apiRisk.clauseId !== undefined ? apiRisk.clauseId : '';
       const clause = findClause(contract, clauseId);
       const level: string = normalizeLevel(apiRisk.level);
-      if (level === 'high') {
-        highCount++;
-      } else if (level === 'medium') {
-        mediumCount++;
-      } else {
-        lowCount++;
+      let riskType: string = normalizeRiskType(apiRisk.riskType !== undefined ? apiRisk.riskType : '其他',
+        knownTypes);
+      if (riskType === '其他') {
+        const evidence: string = (apiRisk.title !== undefined ? apiRisk.title : '') +
+          (apiRisk.reason !== undefined ? apiRisk.reason : '') +
+          (apiRisk.clauseText !== undefined ? apiRisk.clauseText : '');
+        const matchedType: string = AnalysisContextService.matchRuleType(evidence);
+        if (matchedType.length > 0) {
+          riskType = matchedType;
+        }
       }
 
       const negotiation: NegotiationScript[] = [];
@@ -378,7 +516,7 @@ export class AiService {
         clauseText: apiRisk.clauseText !== undefined && apiRisk.clauseText.length > 0
           ? apiRisk.clauseText
           : (clause !== undefined ? clause.text : fallbackClauseText),
-        riskType: normalizeRiskType(apiRisk.riskType !== undefined ? apiRisk.riskType : '其他'),
+        riskType: riskType,
         level: level,
         title: apiRisk.title !== undefined ? apiRisk.title : '合同风险',
         reason: apiRisk.reason !== undefined ? apiRisk.reason : '',
@@ -389,22 +527,51 @@ export class AiService {
         negotiation: negotiation,
         scoreImpact: levelImpact(level)
       };
-        if (isNormalObligationRisk(risk)) {
-          if (level === 'low') {
-            lowCount--;
-          }
-          continue;
-        }
-        risks.push(risk);
+
+      if (isNormalObligationRisk(risk)) {
+        removedImpact = removedImpact + risk.scoreImpact;
+        continue;
+      }
+      if (AnalysisContextService.isRiskTypeDisabled(risk.riskType)) {
+        hilog.info(0x0000, LOG_TAG, 'drop disabled risk type=%{public}s', risk.riskType);
+        removedImpact = removedImpact + risk.scoreImpact;
+        continue;
       }
 
-      if (risks.length === 0) {
-      throw new Error('no valid risks');
+      // 用管理端规则补充缺失的判定说明和修改建议，不强行新增风险。
+      const rule = AnalysisContextService.findRule(risk.riskType);
+      if (rule !== undefined) {
+        if (risk.reason.length === 0) {
+          risk.reason = rule.explanation;
+        }
+        if (risk.suggestion.length === 0) {
+          risk.suggestion = rule.suggestion;
+        }
+      }
+      risks.push(risk);
+    }
+
+    let highCount: number = 0;
+    let mediumCount: number = 0;
+    let lowCount: number = 0;
+    for (const risk of risks) {
+      if (risk.level === 'high') {
+        highCount++;
+      } else if (risk.level === 'medium') {
+        mediumCount++;
+      } else {
+        lowCount++;
+      }
     }
 
     let overallScore: number = parsed.overallScore;
     if (overallScore === undefined || overallScore < 0 || overallScore > 100) {
-      overallScore = 70;
+      overallScore = risks.length === 0 ? 100 : 70;
+    } else {
+      overallScore = overallScore + removedImpact;
+      if (overallScore > 100) {
+        overallScore = 100;
+      }
     }
 
     const categoryNames: string[] = ['押金与租金', '违约金', '维修责任', '转租与退租', '提前解约', '免责与争议', '居住安宁'];
@@ -435,6 +602,25 @@ export class AiService {
 
     hilog.info(0x0000, LOG_TAG, 'analyze success risks=%{public}d', risks.length);
 
+    let summary: string = parsed.summary !== undefined && parsed.summary.length > 0
+      ? parsed.summary
+      : (risks.length === 0 ? '未发现需要重点协商的实质风险条款。' : '合同存在若干风险条款，建议逐条核对。');
+    if (removedImpact > 0) {
+      if (risks.length === 0) {
+        summary = '按管理端当前启用的规则，未发现需要提示的风险条款。';
+      } else {
+        summary = '按管理端当前启用的规则，共发现 ' + risks.length.toString() + ' 个风险点，重点关注：';
+        const topCount: number = risks.length > 3 ? 3 : risks.length;
+        for (let i = 0; i < topCount; i++) {
+          if (i > 0) {
+            summary = summary + '、';
+          }
+          summary = summary + risks[i].title;
+        }
+        summary = summary + '。';
+      }
+    }
+
     return {
       contractId: contract.id,
       contractName: contract.name,
@@ -444,7 +630,7 @@ export class AiService {
       highCount: highCount,
       mediumCount: mediumCount,
       lowCount: lowCount,
-      summary: parsed.summary !== undefined && parsed.summary.length > 0 ? parsed.summary : '合同存在若干风险条款，建议逐条核对。',
+      summary: summary,
       categoryScores: categoryScores,
       risks: risks
     };

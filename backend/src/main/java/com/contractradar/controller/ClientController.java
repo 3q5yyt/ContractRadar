@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.contractradar.common.ApiResponse;
 import com.contractradar.common.BizException;
+import com.contractradar.dto.AnalysisContextResponse;
 import com.contractradar.dto.AnalysisCreateRequest;
 import com.contractradar.dto.FeedbackRequest;
 import com.contractradar.entity.AnalysisRecord;
@@ -11,10 +12,12 @@ import com.contractradar.entity.AppUser;
 import com.contractradar.entity.ContractTemplate;
 import com.contractradar.entity.Feedback;
 import com.contractradar.entity.LawArticle;
+import com.contractradar.entity.RiskRule;
 import com.contractradar.mapper.AnalysisRecordMapper;
 import com.contractradar.mapper.ContractTemplateMapper;
 import com.contractradar.mapper.FeedbackMapper;
 import com.contractradar.mapper.LawArticleMapper;
+import com.contractradar.mapper.RiskRuleMapper;
 import jakarta.validation.Valid;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -36,17 +39,50 @@ public class ClientController {
 
     private final ContractTemplateMapper templateMapper;
     private final LawArticleMapper lawArticleMapper;
+    private final RiskRuleMapper riskRuleMapper;
     private final AnalysisRecordMapper analysisRecordMapper;
     private final FeedbackMapper feedbackMapper;
 
     public ClientController(ContractTemplateMapper templateMapper,
                             LawArticleMapper lawArticleMapper,
+                            RiskRuleMapper riskRuleMapper,
                             AnalysisRecordMapper analysisRecordMapper,
                             FeedbackMapper feedbackMapper) {
         this.templateMapper = templateMapper;
         this.lawArticleMapper = lawArticleMapper;
+        this.riskRuleMapper = riskRuleMapper;
         this.analysisRecordMapper = analysisRecordMapper;
         this.feedbackMapper = feedbackMapper;
+    }
+
+    @GetMapping("/analysis-context")
+    public ApiResponse<AnalysisContextResponse> analysisContext() {
+        List<ContractTemplate> templates = templateMapper.selectList(
+                Wrappers.<ContractTemplate>lambdaQuery()
+                        .eq(ContractTemplate::getStatus, 1)
+                        .orderByDesc(ContractTemplate::getUpdatedAt));
+        List<RiskRule> allRules = riskRuleMapper.selectList(
+                Wrappers.<RiskRule>lambdaQuery().orderByDesc(RiskRule::getUpdatedAt));
+        List<RiskRule> enabledRules = allRules.stream()
+                .filter(rule -> Integer.valueOf(1).equals(rule.getStatus()))
+                .toList();
+        List<RiskRule> disabledRules = allRules.stream()
+                .filter(rule -> !Integer.valueOf(1).equals(rule.getStatus()))
+                .toList();
+        List<String> disabledRiskTypes = allRules.stream()
+                .map(RiskRule::getRiskType)
+                .filter(type -> type != null && !type.isBlank())
+                .distinct()
+                .filter(type -> enabledRules.stream()
+                        .noneMatch(rule -> type.equals(rule.getRiskType())))
+                .toList();
+        List<LawArticle> laws = lawArticleMapper.selectList(
+                Wrappers.<LawArticle>lambdaQuery()
+                        .eq(LawArticle::getStatus, 1)
+                        .orderByAsc(LawArticle::getLawName)
+                        .orderByAsc(LawArticle::getArticleNo));
+        return ApiResponse.ok(new AnalysisContextResponse(templates, enabledRules, laws,
+                disabledRiskTypes, disabledRules));
     }
 
     @GetMapping("/templates")

@@ -29,12 +29,14 @@ import {
   scoreColor,
   scoreLabel
 } from '../common/Theme';
-import { getLegalBasis, SAMPLE_ANALYSIS, SAMPLE_CONTRACT } from '../data/SampleData';
+import { SAMPLE_ANALYSIS, SAMPLE_CONTRACT } from '../data/SampleData';
 import {
+  AnalysisContextData,
   AnalysisResult,
   CategoryScore,
   Clause,
   Contract,
+  ContractTemplateInfo,
   DiffSegment,
   HistoryRecord,
   LegalBasis,
@@ -43,6 +45,7 @@ import {
   UserAccount
 } from '../model/Models';
 import { AiService } from '../service/AiService';
+import { AnalysisContextService } from '../service/AnalysisContextService';
 import { copyText } from '../service/ClipboardService';
 import { diffText } from '../service/DiffService';
 import { BackendService } from '../service/BackendService';
@@ -139,9 +142,17 @@ function parseImportedContract(content: string): Contract {
     if (name === '导入的租房合同' && text.includes('合同') && text.length <= 40) {
       name = text;
     }
-    if (partyCount < 2 && (text.includes('甲方') || text.includes('乙方'))) {
+    if (partyCount < 2 && (text.includes('甲方') || text.includes('乙方')) &&
+      !text.startsWith('第') && (text.includes('：') || text.includes(':')) && text.length <= 80) {
       parties = parties.length === 0 ? text : parties + '  ' + text;
       partyCount++;
+    }
+    if (address === '地址未识别' && text.includes('位于')) {
+      const start: number = text.indexOf('位于') + 2;
+      const end: number = text.indexOf('的房屋', start);
+      if (end > start) {
+        address = text.substring(start, end).trim();
+      }
     }
     if (address === '地址未识别' &&
       (text.includes('地址') || text.includes('坐落') || text.includes('房屋位置'))) {
@@ -230,6 +241,9 @@ struct Index {
   @State selectedRiskId: string = '';
   @State acceptedRiskIds: string[] = [];
   @State history: HistoryRecord[] = [];
+  @State templates: ContractTemplateInfo[] = [];
+  @State contextLoading: boolean = false;
+  @State contextReady: boolean = false;
   @State reportText: string = '';
   @State analyzing: boolean = false;
   @State preparingContract: boolean = false;
@@ -374,6 +388,29 @@ struct Index {
     }
   }
 
+  async loadAnalysisContext(): Promise<void> {
+    if (!this.loggedIn || this.contextLoading) {
+      return;
+    }
+    this.contextLoading = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const data: AnalysisContextData | undefined = await AnalysisContextService.refresh(context);
+      if (data !== undefined) {
+        this.templates = data.templates;
+        this.contextReady = true;
+      } else {
+        this.templates = [];
+        this.contextReady = false;
+      }
+    } catch (error) {
+      this.templates = [];
+      this.contextReady = false;
+    } finally {
+      this.contextLoading = false;
+    }
+  }
+
   async loadSession(): Promise<void> {
     const context = getContext(this) as common.UIAbilityContext;
     const user = await UserService.getSession(context);
@@ -383,10 +420,14 @@ struct Index {
       this.profileNickname = user.nickname;
       this.profilePhone = user.phone;
       await this.loadHistory();
+      await this.loadAnalysisContext();
     } else {
       this.loggedIn = false;
       this.currentUser = { id: 0, username: '', nickname: '', phone: '' };
       this.history = [];
+      this.templates = [];
+      this.contextReady = false;
+      AnalysisContextService.clear();
       this.analysis = SAMPLE_ANALYSIS;
       this.acceptedRiskIds = [];
       this.selectedRiskId = '';
@@ -413,6 +454,7 @@ struct Index {
       this.acceptedRiskIds = [];
       this.screen = AppScreen.Home;
       this.loadHistory();
+      await this.loadAnalysisContext();
       promptAction.showToast({ message: '登录成功' });
     } catch (error) {
       promptAction.showToast({ message: (error as Error).message });
@@ -441,6 +483,7 @@ struct Index {
       this.acceptedRiskIds = [];
       this.screen = AppScreen.Home;
       this.loadHistory();
+      await this.loadAnalysisContext();
       promptAction.showToast({ message: '注册成功' });
     } catch (error) {
       promptAction.showToast({ message: (error as Error).message });
@@ -464,6 +507,9 @@ struct Index {
     this.registerNickname = '';
     this.registerPhone = '';
     this.history = [];
+    this.templates = [];
+    this.contextReady = false;
+    AnalysisContextService.clear();
     this.analysis = SAMPLE_ANALYSIS;
     this.acceptedRiskIds = [];
     this.selectedRiskId = '';
@@ -531,6 +577,12 @@ struct Index {
   }
 
   openImport(): void {
+    if (this.contextLoading) {
+      // 正在加载管理端模板时，先进入页面显示加载状态。
+      this.screen = AppScreen.ImportContract;
+      return;
+    }
+    this.loadAnalysisContext();
     this.screen = AppScreen.ImportContract;
   }
 
@@ -664,6 +716,38 @@ struct Index {
     this.attachmentName = '';
     this.attachmentMime = '';
     this.startAnalysis();
+  }
+
+  useTemplateAndAnalyze(template: ContractTemplateInfo): void {
+    if (template.content.trim().length < 20) {
+      promptAction.showToast({ message: '该模板内容不完整，请先在管理端补充条款' });
+      return;
+    }
+    const imported: Contract = parseImportedContract(template.content);
+    if (imported.clauses.length === 0) {
+      promptAction.showToast({ message: '未从模板中识别到条款' });
+      return;
+    }
+    imported.id = 'template_' + template.id.toString();
+    imported.name = template.name;
+    this.contract = imported;
+    this.analysis = SAMPLE_ANALYSIS;
+    this.acceptedRiskIds = [];
+    this.showAllClauses = false;
+    this.importText = '';
+    this.attachmentBase64 = '';
+    this.attachmentName = '';
+    this.attachmentMime = '';
+    promptAction.showToast({ message: '已应用模板：' + template.name });
+    this.startAnalysis();
+  }
+
+  getTemplateClauseCount(template: ContractTemplateInfo): number {
+    return parseImportedContract(template.content).clauses.length;
+  }
+
+  isTemplateUsable(template: ContractTemplateInfo): boolean {
+    return template.content.trim().length >= 80;
   }
 
   startAnalysis(): void {
@@ -899,17 +983,19 @@ struct Index {
   }
 
   getUniqueLegalBases(risks: RiskItem[]): LegalBasis[] {
-    const result: LegalBasis[] = [];
-    const seen: string[] = [];
+    const ids: string[] = [];
     for (const risk of risks) {
       for (const basisId of risk.legalBasisIds) {
-        if (seen.indexOf(basisId) < 0) {
-          seen.push(basisId);
-          result.push(getLegalBasis(basisId));
+        if (ids.indexOf(basisId) < 0) {
+          ids.push(basisId);
         }
       }
     }
-    return result;
+    return AnalysisContextService.resolveLegalBases(ids);
+  }
+
+  getRiskLegalBases(risk: RiskItem): LegalBasis[] {
+    return AnalysisContextService.resolveLegalBases(risk.legalBasisIds);
   }
 
   getCurrentScore(): number {
@@ -982,8 +1068,7 @@ struct Index {
       const risks: ReportPdfRisk[] = [];
       for (const risk of this.analysis.risks) {
         const legalBases: string[] = [];
-        for (const basisId of risk.legalBasisIds) {
-          const basis: LegalBasis = getLegalBasis(basisId);
+        for (const basis of this.getRiskLegalBases(risk)) {
           legalBases.push(basis.law + basis.article + '：' + basis.text);
         }
         const negotiation: ReportPdfNegotiation[] = [];
@@ -1654,6 +1739,96 @@ struct Index {
           .borderRadius(22)
           .alignItems(VerticalAlign.Center)
           .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
+
+          if (this.contextLoading) {
+            Row() {
+              LoadingProgress()
+                .width(20)
+                .height(20)
+                .color(COLOR_NAVY)
+              Text('正在读取管理端合同模板…')
+                .fontSize(11)
+                .fontColor(COLOR_SECONDARY)
+                .margin({ left: 9 })
+            }
+            .width('100%')
+            .backgroundColor(COLOR_CARD)
+            .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+            .borderRadius(16)
+            .margin({ top: 10 })
+          } else if (this.templates.length > 0) {
+            Column() {
+              Row() {
+                Text('标准合同模板')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(COLOR_TEXT)
+                Blank()
+                Text('管理端维护')
+                  .fontSize(9)
+                  .fontColor(COLOR_GREEN)
+                  .backgroundColor(COLOR_GREEN_BG)
+                  .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+                  .borderRadius(9)
+              }
+              .width('100%')
+              Text('选择模板后直接开始审查，模板条款会作为审查对象。')
+                .fontSize(10)
+                .fontColor(COLOR_SECONDARY)
+                .margin({ top: 5 })
+
+              ForEach(this.templates, (template: ContractTemplateInfo) => {
+                Row() {
+                  Stack() {
+                    Text('模板')
+                      .fontSize(9)
+                      .fontColor(COLOR_NAVY)
+                      .fontWeight(FontWeight.Bold)
+                  }
+                  .width(38)
+                  .height(38)
+                  .backgroundColor(COLOR_SOFT_SAND)
+                  .borderRadius(12)
+                  Column() {
+                    Text(template.name)
+                      .fontSize(13)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(COLOR_TEXT)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    Text((template.category.length > 0 ? template.category : '租房合同') + ' · ' +
+                      this.getTemplateClauseCount(template).toString() + ' 条条款')
+                      .fontSize(9)
+                      .fontColor(COLOR_SECONDARY)
+                      .margin({ top: 3 })
+                  }
+                  .layoutWeight(1)
+                  .alignItems(HorizontalAlign.Start)
+                  .margin({ left: 10 })
+                  Text(this.isTemplateUsable(template) ? '使用' : '待完善')
+                    .fontSize(11)
+                    .fontColor(this.isTemplateUsable(template) ? COLOR_NAVY : COLOR_MUTED)
+                    .fontWeight(FontWeight.Medium)
+                }
+                .width('100%')
+                .padding({ top: 9, bottom: 9 })
+                .onClick(() => {
+                  if (this.isTemplateUsable(template)) {
+                    this.useTemplateAndAnalyze(template);
+                  } else {
+                    promptAction.showToast({ message: '模板正文待管理端补充，暂不能用于审查' });
+                  }
+                })
+              }, (template: ContractTemplateInfo) => template.id.toString())
+            }
+            .width('100%')
+            .backgroundColor(COLOR_CARD)
+            .padding(16)
+            .borderRadius(20)
+            .margin({ top: 12 })
+            .alignItems(HorizontalAlign.Start)
+            .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+          }
 
           Column() {
             Row() {
@@ -2444,9 +2619,9 @@ struct Index {
           .width('100%')
 
         this.SectionTitle('法律依据')
-        ForEach(risk.legalBasisIds, (basisId: string) => {
-          this.LegalCard(getLegalBasis(basisId))
-        }, (basisId: string) => basisId)
+        ForEach(this.getRiskLegalBases(risk), (basis: LegalBasis) => {
+          this.LegalCard(basis)
+        }, (basis: LegalBasis) => basis.id)
 
         this.SectionTitle('建议改为')
         Text(risk.revisedClause)

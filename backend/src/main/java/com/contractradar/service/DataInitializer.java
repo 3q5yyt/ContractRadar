@@ -26,6 +26,59 @@ import java.util.List;
 @Component
 public class DataInitializer implements CommandLineRunner {
 
+    private static final String LEGACY_STANDARD_TEMPLATE =
+            "第一条 房屋基本情况\n第二条 租赁期限\n第三条 租金及支付方式\n第四条 押金\n第五条 押金退还\n第六条 违约责任";
+
+    private static final String STANDARD_TEMPLATE_CONTENT = """
+            第一条 房屋基本情况
+            甲方将位于北京市朝阳区望京街道望京西园 3 号楼 2 单元 501 的房屋出租给乙方居住，建筑面积 68 平方米，房屋权属证书号为京（2024）朝阳不动产权第 1234567 号。
+
+            第二条 租赁期限
+            租赁期自 2026 年 7 月 1 日起至 2027 年 6 月 30 日止，共计 12 个月。租赁期满，乙方如需续租，应提前 30 日书面通知甲方，经甲方同意后重新签订合同。
+
+            第三条 租金及支付方式
+            房屋租金为每月人民币 6000 元（大写：陆仟元整），押一付三。乙方应在每季度开始前 15 日支付下一季度租金。租金支付方式为银行转账，收款账户以甲方书面通知为准。
+
+            第四条 押金
+            乙方应于签订本合同时向甲方支付押金人民币 6000 元（大写：陆仟元整）。押金用于担保乙方履行本合同项下义务。
+
+            第五条 押金退还
+            租赁期满或合同解除后，乙方提前退租的，押金不予退还；乙方正常退租的，押金在扣除房屋及设施损坏赔偿、未结清费用后，于 30 日内无息退还。
+
+            第六条 违约责任
+            乙方提前退租的，押金不予退还，并应支付两个月租金作为违约金；乙方逾期支付租金的，每逾期一日按应付租金的 1% 支付滞纳金。
+
+            第七条 维修责任
+            租赁期间，房屋及室内设施设备（包括但不限于水管、电路、门窗、家电、家具）的维修由乙方负责，维修费用由乙方承担。甲方不承担任何维修义务。
+
+            第八条 转租
+            未经甲方书面同意，乙方不得将房屋转租、转借给第三人，否则甲方有权解除合同，押金不予退还。
+
+            第九条 租金调整
+            租赁期内，甲方有权根据市场行情每年调整租金，调整幅度不超过上一年度租金的 10%，乙方应按调整后的租金支付。
+
+            第十条 合同解除
+            甲方有权提前 30 日通知乙方解除本合同，且不承担违约责任；乙方提前解除合同的，应提前 60 日通知甲方，并支付两个月租金作为违约金。
+
+            第十一条 安全责任
+            租赁期间，房屋内发生的一切安全事故（包括但不限于火灾、触电、漏水、盗窃、人身伤害），均由乙方自行承担，甲方不承担任何责任。
+
+            第十二条 费用承担
+            租赁期间的水费、电费、燃气费、物业费、供暖费、网络费均由乙方承担。
+
+            第十三条 房屋交接
+            甲方应于交房时与乙方共同清点室内物品，形成《房屋设施及物品清单》作为本合同附件。退租时双方按清单验收。
+
+            第十四条 争议解决
+            本合同履行过程中发生争议，双方应协商解决；协商不成的，任何一方均可向甲方所在地人民法院提起诉讼。
+
+            第十五条 房屋检查
+            甲方有权在提前 24 小时通知乙方后进入房屋进行检查、维修或带人看房；乙方应予以配合。
+
+            第十六条 其他约定
+            本合同一式两份，甲乙双方各执一份，自双方签字（盖章）之日起生效。未尽事宜，双方可另行签订补充协议。
+            """;
+
     private final AdminUserMapper adminUserMapper;
     private final AppUserMapper appUserMapper;
     private final ContractTemplateMapper templateMapper;
@@ -73,12 +126,13 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         if (templateMapper.selectCount(null) == 0) {
-            insertTemplate("标准租房合同（北京）", "整租",
-                    "第一条 房屋基本情况\n第二条 租赁期限\n第三条 租金及支付方式\n第四条 押金\n第五条 押金退还\n第六条 违约责任", 1, 2);
+            insertTemplate("标准租房合同（北京）", "整租", STANDARD_TEMPLATE_CONTENT, 1, 2);
             insertTemplate("合租租房合同", "合租",
                     "第一条 房屋及公共区域\n第二条 租期与租金\n第三条 水电物业分摊\n第四条 押金与退租", 1, 4);
             insertTemplate("简易租房合同", "整租",
                     "第一条 房屋信息\n第二条 租期\n第三条 租金与押金\n第四条 维修责任", 0, 6);
+        } else {
+            upgradeLegacyStandardTemplate();
         }
 
         if (riskRuleMapper.selectCount(null) == 0) {
@@ -168,6 +222,22 @@ public class DataInitializer implements CommandLineRunner {
         template.setStatus(status);
         template.setUpdatedAt(LocalDateTime.now().minusDays(daysAgo));
         templateMapper.insert(template);
+    }
+
+    /**
+     * 旧版本只写入了条款标题，客户端选择模板后没有可审查的正文。
+     * 仅在内容仍等于旧种子数据时升级，避免覆盖管理端已编辑的模板。
+     */
+    private void upgradeLegacyStandardTemplate() {
+        List<ContractTemplate> templates = templateMapper.selectList(
+                Wrappers.<ContractTemplate>lambdaQuery().eq(ContractTemplate::getName, "标准租房合同（北京）"));
+        for (ContractTemplate template : templates) {
+            if (template.getContent() != null && LEGACY_STANDARD_TEMPLATE.equals(template.getContent().trim())) {
+                template.setContent(STANDARD_TEMPLATE_CONTENT);
+                template.setUpdatedAt(LocalDateTime.now());
+                templateMapper.updateById(template);
+            }
+        }
     }
 
     private void insertRiskRule(String riskType, String keywords, String level,
