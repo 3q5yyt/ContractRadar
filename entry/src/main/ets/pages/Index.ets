@@ -1072,6 +1072,72 @@ struct Index {
       this.contract.id.startsWith('attachment_');
   }
 
+  buildRevisedContract(): Contract | undefined {
+    if (this.isChangesOnlyContract()) {
+      return undefined;
+    }
+    const acceptedRisks: RiskItem[] = this.getAcceptedRisks();
+    if (acceptedRisks.length === 0) {
+      return undefined;
+    }
+    const clauses: Clause[] = [];
+    const usedRiskIds: string[] = [];
+    for (const clause of this.contract.clauses) {
+      let text: string = clause.text;
+      for (const risk of acceptedRisks) {
+        if (risk.clauseId === clause.id) {
+          text = risk.revisedClause.length > 0 ? risk.revisedClause : clause.text;
+          usedRiskIds.push(risk.id);
+          break;
+        }
+      }
+      clauses.push({
+        id: clause.id,
+        title: clause.title,
+        text: text,
+        explanation: clause.explanation
+      });
+    }
+    for (const risk of acceptedRisks) {
+      if (usedRiskIds.indexOf(risk.id) < 0) {
+        clauses.push({
+          id: 'revised_' + risk.id,
+          title: risk.clauseTitle.length > 0 ? risk.clauseTitle : risk.title,
+          text: risk.revisedClause.length > 0 ? risk.revisedClause : risk.suggestion,
+          explanation: risk.reason
+        });
+      }
+    }
+    return {
+      id: 'revised_' + Date.now().toString(),
+      name: this.contract.name,
+      parties: this.contract.parties,
+      address: this.contract.address,
+      signedDate: this.contract.signedDate,
+      clauses: clauses
+    };
+  }
+
+  reviewRevisedContract(): void {
+    const revised: Contract | undefined = this.buildRevisedContract();
+    if (revised === undefined) {
+      promptAction.showToast({ message: '当前合同没有完整条款，无法复审' });
+      return;
+    }
+    this.contract = revised;
+    this.acceptedRiskIds = [];
+    this.analyzing = true;
+    this.preparingContract = false;
+    this.screen = AppScreen.Analysis;
+    this.startTimer();
+    const context = getContext(this) as common.UIAbilityContext;
+    AiService.analyze(revised, context).then((result: AnalysisResult) => {
+      this.finishAnalysis(result);
+    }).catch(() => {
+      this.finishAnalysis(SAMPLE_ANALYSIS);
+    });
+  }
+
   async exportRevisedContractPdf(): Promise<void> {
     if (this.contractPdfExporting) {
       return;
@@ -2787,6 +2853,18 @@ struct Index {
               .enabled(!this.contractPdfExporting)
               .onClick(() => this.exportRevisedContractPdf())
 
+            if (!this.isChangesOnlyContract()) {
+              Button('复审修订版合同')
+                .width('100%')
+                .height(44)
+                .fontSize(13)
+                .fontColor(COLOR_NAVY)
+                .backgroundColor(COLOR_SOFT)
+                .borderRadius(22)
+                .margin({ top: 10 })
+                .onClick(() => this.reviewRevisedContract())
+            }
+
             Button('导出风险报告')
               .width('100%')
               .height(44)
@@ -3151,6 +3229,19 @@ struct Index {
             .margin({ top: 10 })
             .enabled(!this.contractPdfExporting)
             .onClick(() => this.exportRevisedContractPdf())
+
+          if (!this.isChangesOnlyContract()) {
+            Button('复审修订版合同')
+              .width('100%')
+              .height(44)
+              .fontSize(13)
+              .fontColor(COLOR_NAVY)
+              .backgroundColor(COLOR_CARD)
+              .border({ width: 1, color: COLOR_BORDER })
+              .borderRadius(22)
+              .margin({ top: 10 })
+              .onClick(() => this.reviewRevisedContract())
+          }
 
           Button('复制报告全文')
             .width('100%')

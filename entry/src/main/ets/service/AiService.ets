@@ -275,12 +275,14 @@ export class AiService {
     const isFile: boolean = attachmentBase64.length > 0;
     const systemPrompt: string = isFile
       ? '你是租房合同风险审查助手。请阅读附件中的租房合同，从承租人角度识别押金、租金、违约金、维修责任、转租、提前解约、免责、争议管辖等风险。' +
-        '最多输出 6 条风险；每条 reason、consequence、suggestion 不超过 80 字；每条风险最多 2 条谈判话术。' +
+        '必须逐条检查全部条款，输出所有有合同文本依据的风险，最多 12 条；不要遗漏，也不要虚构。' +
+        '每条 reason、consequence、suggestion 不超过 80 字；每条风险最多 2 条谈判话术。' +
         '如果无法确定条款编号，clauseId 返回空字符串；clauseText 返回风险条款原文，不超过 200 字。' +
         '只输出 JSON，不要输出 Markdown，不要输出思考过程。JSON 结构：' +
         '{"overallScore":0-100,"summary":"一句话结论","risks":[{"clauseId":"","clauseText":"风险条款原文","riskType":"押金与租金","level":"high|medium|low","title":"风险标题","reason":"风险原因","consequence":"可能后果","suggestion":"修改建议","revisedClause":"修改后的条款","legalBasis":["law585"],"negotiation":[{"tone":"温和","text":"谈判话术"}]}]}'
       : '你是租房合同风险审查助手。请从承租人角度分析合同条款，识别押金、租金、违约金、维修责任、转租、提前解约、免责、争议管辖等风险。' +
-        '最多输出 6 条风险；每条 reason、consequence、suggestion 不超过 80 字；每条风险最多 2 条谈判话术。' +
+        '必须逐条检查全部条款，输出所有有合同文本依据的风险，最多 12 条；不要遗漏，也不要虚构。' +
+        '每条 reason、consequence、suggestion 不超过 80 字；每条风险最多 2 条谈判话术。' +
         'clauseText 返回风险条款原文，不超过 200 字。只输出 JSON，不要输出 Markdown，不要输出思考过程。JSON 结构：' +
         '{"overallScore":0-100,"summary":"一句话结论","risks":[{"clauseId":"c5","clauseText":"风险条款原文","riskType":"押金与租金","level":"high|medium|low","title":"风险标题","reason":"风险原因","consequence":"可能后果","suggestion":"修改建议","revisedClause":"修改后的条款","legalBasis":["law585"],"negotiation":[{"tone":"温和","text":"谈判话术"}]}]}';
 

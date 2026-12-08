@@ -160,7 +160,7 @@ export class BackendService {
     const body: string = JSON.stringify({
       messages: messages,
       temperature: 0.2,
-      maxTokens: 4000,
+      maxTokens: 6000,
       attachmentBase64: attachmentBase64,
       attachmentName: attachmentName,
       attachmentMime: attachmentMime
