@@ -21,6 +21,22 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       hilog.info(0x0000, 'testTag', 'Succeeded in loading the content.');
+
+      // 页面加载完成后再设置系统栏颜色，避免窗口尚未进入正常状态时调用失败。
+      const mainWindow = windowStage.getMainWindowSync();
+      try {
+        mainWindow.setWindowBackgroundColor('#F6F3EC');
+      } catch (error) {
+        hilog.error(0x0000, 'testTag', 'Failed to set window background: %{public}s', String(error));
+      }
+      mainWindow.setWindowSystemBarProperties({
+        statusBarColor: '#F6F3EC',
+        navigationBarColor: '#F6F3EC',
+        statusBarContentColor: '#1C2A28',
+        navigationBarContentColor: '#1C2A28'
+      }).catch((error: Error) => {
+        hilog.error(0x0000, 'testTag', 'Failed to set system bar colors: %{public}s', String(error));
+      });
     });
   }
 

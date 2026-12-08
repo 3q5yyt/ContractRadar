@@ -54,6 +54,7 @@ enum AppScreen {
   Diff,
   Negotiation,
   Report,
+  Guide,
   History,
   Profile
 }
@@ -302,17 +303,8 @@ struct Index {
     }
   }
 
-  showUsage(): void {
-    AlertDialog.show({
-      title: '审查说明',
-      message: '1. 选择内置标准合同。\n2. 查看风险条款、法律依据和修改建议。\n3. 接受修改后生成对比，查看风险分变化。\n4. 复制谈判话术或导出风险报告。\n\n本工具仅提供风险提示，不构成法律意见。',
-      alignment: DialogAlignment.Center,
-      confirm: {
-        value: '知道了',
-        action: () => {
-        }
-      }
-    });
+  openGuide(): void {
+    this.screen = AppScreen.Guide;
   }
 
   startAnalysis(): void {
@@ -365,7 +357,8 @@ struct Index {
   }
 
   back(): void {
-    if (this.screen === AppScreen.Analysis || this.screen === AppScreen.History) {
+    if (this.screen === AppScreen.Analysis || this.screen === AppScreen.History ||
+      this.screen === AppScreen.Guide) {
       this.screen = AppScreen.Home;
     } else if (this.screen === AppScreen.Risk) {
       this.screen = AppScreen.Analysis;
@@ -588,6 +581,8 @@ struct Index {
           this.NegotiationScreen()
         } else if (this.screen === AppScreen.Report) {
           this.ReportScreen()
+        } else if (this.screen === AppScreen.Guide) {
+          this.GuideScreen()
         } else if (this.screen === AppScreen.Profile) {
           this.ProfileScreen()
         } else {
@@ -792,7 +787,7 @@ struct Index {
                 .border({ width: 1, color: '#66FFFFFF' })
                 .borderRadius(21)
                 .margin({ left: 9 })
-                .onClick(() => this.showUsage())
+                .onClick(() => this.openGuide())
             }
             .margin({ top: 16 })
           }
@@ -954,9 +949,192 @@ struct Index {
         this.loadHistory();
         this.screen = AppScreen.History;
       } else {
-        this.showUsage();
+        this.openGuide();
       }
     })
+  }
+
+  @Builder
+  GuideScreen() {
+    Column() {
+      this.TopBar('使用说明', true)
+      Scroll() {
+        Column() {
+          Row() {
+            Column() {
+              Text('3 分钟看懂一份合同')
+                .fontSize(21)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(COLOR_TEXT)
+              Text('从选择合同到导出报告，按四步完成审查。')
+                .fontSize(11)
+                .fontColor(COLOR_SECONDARY)
+                .lineHeight(17)
+                .margin({ top: 6 })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            Image($r('app.media.analyzing'))
+              .width(108)
+              .height(108)
+              .objectFit(ImageFit.Contain)
+          }
+          .width('100%')
+          .backgroundColor(COLOR_CARD)
+          .padding({ left: 18, right: 10, top: 12, bottom: 12 })
+          .borderRadius(22)
+          .alignItems(VerticalAlign.Center)
+          .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
+
+          this.SectionTitle('审查流程')
+          this.GuideStep('01', '选择合同', '在首页确认待审查合同，点击“开始审查”。')
+          this.GuideStep('02', '查看风险', '逐条查看风险等级、原因、可能后果和法律依据。')
+          this.GuideStep('03', '生成修订版', '接受建议条款，查看原条款与建议条款的对比。')
+          this.GuideStep('04', '保存与导出', '审查记录自动保存，可复制谈判话术或导出报告。')
+
+          this.SectionTitle('风险等级怎么读')
+          this.GuideLevel('high', '高风险', '可能造成较大经济损失，或双方权利义务明显不对等，建议优先谈判。')
+          this.GuideLevel('medium', '中风险', '条款表述不够明确，存在争议空间，建议补充或调整。')
+          this.GuideLevel('low', '低风险', '风险相对可控，但仍建议保留条款并留意履行细节。')
+
+          this.SectionTitle('结果说明')
+          Column() {
+            Row() {
+              Text('AI 分析')
+                .fontSize(11)
+                .fontColor(COLOR_GREEN)
+                .backgroundColor(COLOR_GREEN_BG)
+                .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+                .borderRadius(8)
+              Text('调用大模型实时识别风险，生成修改建议和谈判话术。')
+                .fontSize(10)
+                .fontColor(COLOR_SECONDARY)
+                .lineHeight(16)
+                .layoutWeight(1)
+                .margin({ left: 8 })
+            }
+            .width('100%')
+            Row() {
+              Text('本地分析')
+                .fontSize(11)
+                .fontColor(COLOR_AMBER)
+                .backgroundColor(COLOR_AMBER_BG)
+                .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+                .borderRadius(8)
+              Text('网络或模型不可用时，使用内置风险库完成分析，保证流程可继续。')
+                .fontSize(10)
+                .fontColor(COLOR_SECONDARY)
+                .lineHeight(16)
+                .layoutWeight(1)
+                .margin({ left: 8 })
+            }
+            .width('100%')
+            .margin({ top: 12 })
+          }
+          .width('100%')
+          .backgroundColor(COLOR_CARD)
+          .padding(16)
+          .borderRadius(18)
+          .alignItems(HorizontalAlign.Start)
+          .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+
+          Column() {
+            Text('隐私与边界')
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(COLOR_TEXT)
+            Text('账号、个人资料和审查记录保存在服务器；分析结果只用于风险提示，不构成正式法律意见。')
+              .fontSize(10)
+              .fontColor(COLOR_SECONDARY)
+              .lineHeight(17)
+              .margin({ top: 5 })
+          }
+          .width('100%')
+          .backgroundColor(COLOR_SOFT_SAND)
+          .padding(14)
+          .borderRadius(16)
+          .margin({ top: 14 })
+          .alignItems(HorizontalAlign.Start)
+
+          Text('本工具仅提供合同风险提示与谈判参考，不构成正式法律意见。')
+            .fontSize(10)
+            .fontColor(COLOR_MUTED)
+            .width('100%')
+            .textAlign(TextAlign.Center)
+            .margin({ top: 18 })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 10, bottom: 30 })
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  GuideStep(index: string, title: string, description: string) {
+    Row() {
+      Stack() {
+        Text(index)
+          .fontSize(11)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(COLOR_NAVY)
+      }
+      .width(36)
+      .height(36)
+      .backgroundColor(COLOR_SOFT)
+      .borderRadius(18)
+
+      Column() {
+        Text(title)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(COLOR_TEXT)
+        Text(description)
+          .fontSize(10)
+          .fontColor(COLOR_SECONDARY)
+          .lineHeight(16)
+          .margin({ top: 4 })
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      .margin({ left: 12 })
+    }
+    .width('100%')
+    .backgroundColor(COLOR_CARD)
+    .padding(14)
+    .borderRadius(16)
+    .margin({ top: 8 })
+    .alignItems(VerticalAlign.Center)
+    .shadow({ radius: 10, color: '#08123B36', offsetY: 3 })
+  }
+
+  @Builder
+  GuideLevel(level: string, label: string, description: string) {
+    Row() {
+      Text(label)
+        .fontSize(10)
+        .fontColor(levelColor(level))
+        .backgroundColor(levelBg(level))
+        .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+        .borderRadius(8)
+      Text(description)
+        .fontSize(10)
+        .fontColor(COLOR_SECONDARY)
+        .lineHeight(16)
+        .layoutWeight(1)
+        .margin({ left: 10 })
+    }
+    .width('100%')
+    .backgroundColor(COLOR_CARD)
+    .padding(12)
+    .borderRadius(14)
+    .margin({ top: 8 })
+    .alignItems(VerticalAlign.Center)
   }
 
   @Builder
@@ -2774,16 +2952,23 @@ struct Index {
 
   @Builder
   BottomNav() {
-    Row() {
-      this.NavItem('首页', AppScreen.Home, $r('app.media.tab_home_on'), $r('app.media.tab_home_off'))
-      this.NavItem('历史', AppScreen.History, $r('app.media.tab_history_on'), $r('app.media.tab_history_off'))
-      this.NavItem('我的', AppScreen.Profile, $r('app.media.tab_profile_on'), $r('app.media.tab_profile_off'))
+    Column() {
+      Row() {
+        this.NavItem('首页', AppScreen.Home, $r('app.media.tab_home_on'), $r('app.media.tab_home_off'))
+        this.NavItem('历史', AppScreen.History, $r('app.media.tab_history_on'), $r('app.media.tab_history_off'))
+        this.NavItem('我的', AppScreen.Profile, $r('app.media.tab_profile_on'), $r('app.media.tab_profile_off'))
+      }
+      .width('100%')
+      .height(64)
+      .padding({ left: 8, right: 8 })
+      .backgroundColor('#F7FFFFFF')
+      .border({ width: 1, color: '#99FFFFFF' })
+      .borderRadius(32)
+      .shadow({ radius: 24, color: '#26123B36', offsetY: 8 })
     }
     .width('100%')
-    .height(72)
-    .padding({ left: 10, right: 10, bottom: 4 })
-    .backgroundColor(COLOR_CARD)
-    .shadow({ radius: 16, color: '#16000000', offsetY: -4 })
+    .padding({ left: 18, right: 18, top: 4, bottom: 14 })
+    .backgroundColor('#00000000')
   }
 
   @Builder
