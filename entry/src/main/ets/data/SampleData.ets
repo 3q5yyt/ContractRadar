@@ -502,7 +502,7 @@ export const SAMPLE_ANALYSIS: AnalysisResult = {
   contractName: SAMPLE_CONTRACT.name,
   analyzedAt: '2026-10-22 15:40',
   source: 'mock',
-  overallScore: 78,
+  overallScore: 32,
   highCount: 5,
   mediumCount: 4,
   lowCount: 0,

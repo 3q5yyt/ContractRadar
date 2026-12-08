@@ -16,9 +16,9 @@ function formatTime(value) {
 }
 
 function scoreTagType(score) {
-  if (score >= 70) return 'danger'
+  if (score >= 70) return 'success'
   if (score >= 40) return 'warning'
-  return 'success'
+  return 'danger'
 }
 
 function sourceText(source) {
@@ -91,7 +91,7 @@ onMounted(loadAll)
             <el-table-column prop="id" label="ID" width="70" />
             <el-table-column prop="contractName" label="合同名称" min-width="220" />
             <el-table-column prop="userId" label="用户 ID" width="100" />
-            <el-table-column label="风险分" width="100">
+            <el-table-column label="安全分" width="100">
               <template #default="{ row }">
                 <el-tag :type="scoreTagType(row.overallScore)" size="small">
                   {{ row.overallScore }}
@@ -154,7 +154,7 @@ onMounted(loadAll)
         <el-descriptions :column="2" border>
           <el-descriptions-item label="合同名称">{{ current.contractName }}</el-descriptions-item>
           <el-descriptions-item label="用户 ID">{{ current.userId }}</el-descriptions-item>
-          <el-descriptions-item label="风险分">{{ current.overallScore }}</el-descriptions-item>
+          <el-descriptions-item label="安全分">{{ current.overallScore }}</el-descriptions-item>
           <el-descriptions-item label="来源">{{ sourceText(current.source) }}</el-descriptions-item>
           <el-descriptions-item label="高风险">{{ current.highCount }}</el-descriptions-item>
           <el-descriptions-item label="中风险">{{ current.mediumCount }}</el-descriptions-item>

@@ -294,6 +294,7 @@ export class AiService {
         '法条必须与该风险直接相关；没有直接依据就返回空数组，不要用泛泛的全面履行条款凑数。' +
         '每条 reason、consequence、suggestion 不超过 80 字；每条风险最多 2 条谈判话术。' +
         '如果无法确定条款编号，clauseId 返回空字符串；clauseText 返回风险条款原文，不超过 200 字。' +
+        'overallScore 是安全评分：100 表示未发现实质风险，分数越低风险越高；只按实质风险扣分，正常合同义务不扣分。' +
         '只输出 JSON，不要输出 Markdown，不要输出思考过程。JSON 结构：' +
         '{"overallScore":0-100,"summary":"一句话结论","risks":[{"clauseId":"","clauseText":"风险条款原文","riskType":"押金与租金","level":"high|medium|low","title":"风险标题","reason":"风险原因","consequence":"可能后果","suggestion":"修改建议","revisedClause":"修改后的条款","legalBasis":["law585"],"negotiation":[{"tone":"温和","text":"谈判话术"}]}]}'
       : '你是租房合同风险审查助手。请从承租人角度分析合同条款，识别押金、租金、违约金、维修责任、转租、提前解约、免责、争议管辖等风险。' +
@@ -303,6 +304,7 @@ export class AiService {
         '每条风险必须说明具体不利后果（金额、权利受限或责任扩大）；仅凭“可能被扩大解释”而没有明确不利约定的，不要输出。' +
         '法条必须与该风险直接相关；没有直接依据就返回空数组，不要用泛泛的全面履行条款凑数。' +
         '每条 reason、consequence、suggestion 不超过 80 字；每条风险最多 2 条谈判话术。' +
+        'overallScore 是安全评分：100 表示未发现实质风险，分数越低风险越高；只按实质风险扣分，正常合同义务不扣分。' +
         'clauseText 返回风险条款原文，不超过 200 字。只输出 JSON，不要输出 Markdown，不要输出思考过程。JSON 结构：' +
         '{"overallScore":0-100,"summary":"一句话结论","risks":[{"clauseId":"c5","clauseText":"风险条款原文","riskType":"押金与租金","level":"high|medium|low","title":"风险标题","reason":"风险原因","consequence":"可能后果","suggestion":"修改建议","revisedClause":"修改后的条款","legalBasis":["law585"],"negotiation":[{"tone":"温和","text":"谈判话术"}]}]}';
 

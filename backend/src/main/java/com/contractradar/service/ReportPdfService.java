@@ -95,8 +95,8 @@ public class ReportPdfService {
         html.append("<div class=\"meta\">").append(text(request.contractName())).append("　·　分析时间 ")
                 .append(text(request.analyzedAt())).append("</div>");
         html.append("<table class=\"score-table\"><tr>");
-        html.append("<td><div class=\"score-num\">").append(request.originalScore()).append("</div><div class=\"score-label\">初次评分</div></td>");
-        html.append("<td><div class=\"score-num\">").append(request.currentScore()).append("</div><div class=\"score-label\">修订估算</div></td>");
+        html.append("<td><div class=\"score-num\">").append(request.originalScore()).append("</div><div class=\"score-label\">初次安全分</div></td>");
+        html.append("<td><div class=\"score-num\">").append(request.currentScore()).append("</div><div class=\"score-label\">修订估算安全分</div></td>");
         html.append("<td><div class=\"score-num\">").append(request.acceptedCount()).append("</div><div class=\"score-label\">已接受修改</div></td>");
         html.append("</tr></table></div>");
 

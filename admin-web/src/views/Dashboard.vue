@@ -176,7 +176,7 @@ onBeforeUnmount(() => {
       <el-table :data="recent" stripe>
         <el-table-column prop="contractName" label="合同名称" min-width="220" />
         <el-table-column prop="userId" label="用户 ID" width="100" />
-        <el-table-column label="风险分" width="100">
+        <el-table-column label="安全分" width="100">
           <template #default="{ row }">
             <span class="score">{{ row.overallScore }}</span>
           </template>

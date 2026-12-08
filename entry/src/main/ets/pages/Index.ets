@@ -26,7 +26,8 @@ import {
   levelBg,
   levelColor,
   levelLabel,
-  scoreColor
+  scoreColor,
+  scoreLabel
 } from '../common/Theme';
 import { getLegalBasis, SAMPLE_ANALYSIS, SAMPLE_CONTRACT } from '../data/SampleData';
 import {
@@ -915,8 +916,11 @@ struct Index {
     let score = this.analysis.overallScore;
     for (const risk of this.analysis.risks) {
       if (this.isAccepted(risk.id)) {
-        score = score - risk.scoreImpact;
+        score = score + risk.scoreImpact;
       }
+    }
+    if (score > 100) {
+      return 100;
     }
     if (score < 0) {
       return 0;
@@ -935,49 +939,19 @@ struct Index {
   }
 
   getScoreLabel(): string {
-    const highCount: number = this.getRemainingCount('high');
-    const mediumCount: number = this.getRemainingCount('medium');
-    const score: number = this.getCurrentScore();
-    if (highCount >= 3 || score >= 70) {
-      return '风险偏高';
-    }
-    if (highCount >= 1 || mediumCount >= 2 || score >= 40) {
-      return '需要留意';
-    }
-    return '相对安全';
+    return scoreLabel(this.getCurrentScore());
   }
 
   getScoreColor(): string {
-    const highCount: number = this.getRemainingCount('high');
-    const mediumCount: number = this.getRemainingCount('medium');
-    const score: number = this.getCurrentScore();
-    if (highCount >= 3 || score >= 70) {
-      return COLOR_RED;
-    }
-    if (highCount >= 1 || mediumCount >= 2 || score >= 40) {
-      return COLOR_AMBER;
-    }
-    return COLOR_GREEN;
+    return scoreColor(this.getCurrentScore());
   }
 
   getOriginalScoreColor(): string {
-    if (this.analysis.highCount >= 3 || this.analysis.overallScore >= 70) {
-      return COLOR_RED;
-    }
-    if (this.analysis.highCount >= 1 || this.analysis.overallScore >= 40) {
-      return COLOR_AMBER;
-    }
-    return COLOR_GREEN;
+    return scoreColor(this.analysis.overallScore);
   }
 
   getHistoryScoreColor(record: HistoryRecord): string {
-    if (record.highCount >= 3 || record.score >= 70) {
-      return COLOR_RED;
-    }
-    if (record.highCount >= 1 || record.score >= 40) {
-      return COLOR_AMBER;
-    }
-    return COLOR_GREEN;
+    return scoreColor(record.score);
   }
 
   openDiff(): void {
@@ -2101,7 +2075,7 @@ struct Index {
                     .fontSize(34)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.getScoreColor())
-                  Text(this.acceptedRiskIds.length > 0 ? '估算分' : '风险分')
+                  Text(this.acceptedRiskIds.length > 0 ? '安全估算' : '安全分')
                     .fontSize(10)
                     .fontColor(COLOR_SECONDARY)
                 }
@@ -2652,7 +2626,7 @@ struct Index {
 
           Row() {
             Column() {
-              Text('修改前')
+              Text('原安全分')
                 .fontSize(10)
                 .fontColor(COLOR_SECONDARY)
               Text(this.analysis.overallScore.toString())
@@ -2662,7 +2636,7 @@ struct Index {
             }
             .layoutWeight(1)
             Column() {
-              Text('估算分')
+              Text('估算安全分')
                 .fontSize(10)
                 .fontColor(COLOR_SECONDARY)
               Text(this.getCurrentScore().toString())
@@ -2709,7 +2683,7 @@ struct Index {
         Column() {
           Row() {
             Column() {
-              Text('修改前')
+              Text('原安全分')
                 .fontSize(10)
                 .fontColor(COLOR_SECONDARY)
               Text(this.analysis.overallScore.toString())
@@ -2722,7 +2696,7 @@ struct Index {
               .fontSize(20)
               .fontColor(COLOR_MUTED)
             Column() {
-              Text('估算分')
+              Text('估算安全分')
                 .fontSize(10)
                 .fontColor(COLOR_SECONDARY)
               Text(this.getCurrentScore().toString())
@@ -2995,7 +2969,7 @@ struct Index {
                   .fontSize(34)
                   .fontWeight(FontWeight.Bold)
                   .fontColor('#FFFFFF')
-                Text('初次评分')
+                Text('初次安全分')
                   .fontSize(10)
                   .fontColor('#C9D9D3')
               }
@@ -3009,7 +2983,7 @@ struct Index {
                   .fontSize(34)
                   .fontWeight(FontWeight.Bold)
                   .fontColor('#FFFFFF')
-                Text('估算')
+                Text('安全估算')
                   .fontSize(10)
                   .fontColor('#C9D9D3')
               }
@@ -3494,7 +3468,7 @@ struct Index {
                     .fontSize(25)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.getHistoryScoreColor(record))
-                  Text('风险分')
+                  Text('安全分')
                     .fontSize(9)
                     .fontColor(COLOR_MUTED)
                 }

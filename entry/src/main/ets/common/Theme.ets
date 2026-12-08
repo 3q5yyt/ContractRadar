@@ -49,24 +49,25 @@ export function levelLabel(level: string): string {
   return '低风险';
 }
 
+// 综合安全分：分数越高越安全。
 export function scoreColor(score: number): string {
   if (score >= 70) {
-    return COLOR_RED;
+    return COLOR_GREEN;
   }
   if (score >= 40) {
     return COLOR_AMBER;
   }
-  return COLOR_GREEN;
+  return COLOR_RED;
 }
 
 export function scoreLabel(score: number): string {
   if (score >= 70) {
-    return '风险偏高';
+    return '相对安全';
   }
   if (score >= 40) {
     return '需要留意';
   }
-  return '相对安全';
+  return '风险偏高';
 }
 
 export function barColor(score: number): string {

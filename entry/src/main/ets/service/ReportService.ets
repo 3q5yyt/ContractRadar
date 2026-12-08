@@ -5,7 +5,7 @@ export function buildReport(contract: Contract, analysis: AnalysisResult, accept
   let text: string = '# 租房合同风险报告\n\n';
   text += '合同：' + contract.name + '\n';
   text += '分析时间：' + analysis.analyzedAt + '\n';
-  text += '修订估算分：' + currentScore + '/100（初次分析 ' + analysis.overallScore + '/100，按已接受建议估算）\n';
+  text += '修订估算安全分：' + currentScore + '/100（初次分析 ' + analysis.overallScore + '/100，按已接受建议估算）\n';
   text += '高风险：' + analysis.highCount + ' 条    中风险：' + analysis.mediumCount + ' 条    低风险：' + analysis.lowCount + ' 条\n\n';
   text += '## 总体结论\n' + analysis.summary + '\n\n';
   text += '## 风险清单\n';
