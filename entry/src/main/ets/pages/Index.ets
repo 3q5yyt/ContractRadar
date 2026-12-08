@@ -8,6 +8,8 @@ import {
   COLOR_BLUE_BG,
   COLOR_BORDER,
   COLOR_CARD,
+  COLOR_CREAM,
+  COLOR_GOLD,
   COLOR_GREEN,
   COLOR_GREEN_BG,
   COLOR_MUTED,
@@ -15,6 +17,8 @@ import {
   COLOR_RED,
   COLOR_RED_BG,
   COLOR_SECONDARY,
+  COLOR_SOFT,
+  COLOR_SOFT_SAND,
   COLOR_TEXT,
   barColor,
   levelBg,
@@ -91,6 +95,33 @@ struct Index {
     this.stopTimer();
   }
 
+  getGreeting(): string {
+    const hour: number = new Date().getHours();
+    if (hour < 6) {
+      return '夜深了';
+    }
+    if (hour < 12) {
+      return '早上好';
+    }
+    if (hour < 14) {
+      return '中午好';
+    }
+    if (hour < 18) {
+      return '下午好';
+    }
+    return '晚上好';
+  }
+
+  getDisplayName(): string {
+    if (this.currentUser.nickname.length > 0) {
+      return this.currentUser.nickname;
+    }
+    if (this.currentUser.username.length > 0) {
+      return this.currentUser.username;
+    }
+    return '同学';
+  }
+
   startTimer(): void {
     this.stopTimer();
     this.elapsedSeconds = 0;
@@ -132,6 +163,10 @@ struct Index {
       this.loggedIn = false;
       this.currentUser = { id: 0, username: '', nickname: '', phone: '' };
       this.history = [];
+      this.analysis = SAMPLE_ANALYSIS;
+      this.acceptedRiskIds = [];
+      this.selectedRiskId = '';
+      this.showAllClauses = false;
     }
     this.sessionChecked = true;
   }
@@ -150,6 +185,8 @@ struct Index {
       this.profileNickname = user.nickname;
       this.profilePhone = user.phone;
       this.loginPassword = '';
+      this.analysis = SAMPLE_ANALYSIS;
+      this.acceptedRiskIds = [];
       this.screen = AppScreen.Home;
       this.loadHistory();
       promptAction.showToast({ message: '登录成功' });
@@ -176,6 +213,8 @@ struct Index {
       this.profilePhone = user.phone;
       this.registerPassword = '';
       this.authMode = 'login';
+      this.analysis = SAMPLE_ANALYSIS;
+      this.acceptedRiskIds = [];
       this.screen = AppScreen.Home;
       this.loadHistory();
       promptAction.showToast({ message: '注册成功' });
@@ -201,6 +240,10 @@ struct Index {
     this.registerNickname = '';
     this.registerPhone = '';
     this.history = [];
+    this.analysis = SAMPLE_ANALYSIS;
+    this.acceptedRiskIds = [];
+    this.selectedRiskId = '';
+    this.showAllClauses = false;
     this.screen = AppScreen.Home;
     promptAction.showToast({ message: '已退出登录' });
   }
@@ -437,21 +480,37 @@ struct Index {
     return score;
   }
 
+  getRemainingCount(level: string): number {
+    let count: number = 0;
+    for (const risk of this.analysis.risks) {
+      if (risk.level === level && !this.isAccepted(risk.id)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
   getScoreLabel(): string {
-    if (this.analysis.highCount >= 3 || this.getCurrentScore() >= 70) {
+    const highCount: number = this.getRemainingCount('high');
+    const mediumCount: number = this.getRemainingCount('medium');
+    const score: number = this.getCurrentScore();
+    if (highCount >= 3 || score >= 70) {
       return '风险偏高';
     }
-    if (this.analysis.highCount >= 1 || this.getCurrentScore() >= 40) {
+    if (highCount >= 1 || mediumCount >= 2 || score >= 40) {
       return '需要留意';
     }
     return '相对安全';
   }
 
   getScoreColor(): string {
-    if (this.analysis.highCount >= 3 || this.getCurrentScore() >= 70) {
+    const highCount: number = this.getRemainingCount('high');
+    const mediumCount: number = this.getRemainingCount('medium');
+    const score: number = this.getCurrentScore();
+    if (highCount >= 3 || score >= 70) {
       return COLOR_RED;
     }
-    if (this.analysis.highCount >= 1 || this.getCurrentScore() >= 40) {
+    if (highCount >= 1 || mediumCount >= 2 || score >= 40) {
       return COLOR_AMBER;
     }
     return COLOR_GREEN;
@@ -549,10 +608,15 @@ struct Index {
   @Builder
   SessionLoadingScreen() {
     Column() {
+      Image($r('app.media.analyzing'))
+        .width(150)
+        .height(150)
+        .objectFit(ImageFit.Contain)
       Text('合同雷达')
-        .fontSize(31)
+        .fontSize(30)
         .fontWeight(FontWeight.Bold)
         .fontColor(COLOR_NAVY)
+        .margin({ top: 4 })
       Text('签前 3 分钟，看清租房合同')
         .fontSize(13)
         .fontColor(COLOR_SECONDARY)
@@ -575,39 +639,39 @@ struct Index {
 
   @Builder
   AuthGateScreen() {
-    Column() {
+    Scroll() {
       Column() {
-        Text('合同雷达')
-          .fontSize(32)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(COLOR_NAVY)
-        Text('签前 3 分钟，看清租房合同')
-          .fontSize(14)
-          .fontColor(COLOR_SECONDARY)
-          .margin({ top: 8 })
-        Text('登录后进入首页，开始合同风险审查')
-          .fontSize(12)
-          .fontColor(COLOR_MUTED)
-          .margin({ top: 6 })
-      }
-      .width('100%')
-      .padding({ left: 26, right: 26, top: 52, bottom: 10 })
-      .alignItems(HorizontalAlign.Start)
+        Image($r('app.media.auth_hero'))
+          .width('100%')
+          .height(260)
+          .objectFit(ImageFit.Contain)
+          .margin({ top: 2 })
 
-      Scroll() {
         Column() {
+          Text('合同雷达')
+            .fontSize(31)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(COLOR_NAVY)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+          Text('签前 3 分钟，看清租房合同')
+            .fontSize(14)
+            .fontColor(COLOR_SECONDARY)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+            .margin({ top: 6 })
           this.AuthCard()
         }
         .width('100%')
-        .padding({ left: 16, right: 16, top: 16, bottom: 32 })
+        .padding({ left: 18, right: 18, bottom: 32 })
         .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
-      .layoutWeight(1)
-      .scrollBar(BarState.Off)
+      .constraintSize({ minHeight: '100%' })
     }
     .width('100%')
     .height('100%')
+    .scrollBar(BarState.Off)
     .backgroundColor(COLOR_BG)
   }
 
@@ -615,26 +679,38 @@ struct Index {
   TopBar(title: string, showBack: boolean) {
     Row() {
       if (showBack) {
-        Text('←')
-          .fontSize(22)
-          .fontColor(COLOR_TEXT)
-          .width(40)
-          .height(40)
-          .textAlign(TextAlign.Center)
-          .onClick(() => this.back())
+        Stack() {
+          Image($r('app.media.ic_back'))
+            .width(20)
+            .height(20)
+        }
+        .width(38)
+        .height(38)
+        .backgroundColor(COLOR_CARD)
+        .borderRadius(19)
+        .margin({ right: 12 })
+        .onClick(() => this.back())
       }
       Text(title)
-        .fontSize(18)
-        .fontWeight(FontWeight.Medium)
+        .fontSize(19)
+        .fontWeight(FontWeight.Bold)
         .fontColor(COLOR_TEXT)
       Blank()
-      Text('合同雷达')
-        .fontSize(11)
-        .fontColor(COLOR_MUTED)
+      Row() {
+        Row()
+          .width(6)
+          .height(6)
+          .backgroundColor(COLOR_GOLD)
+          .borderRadius(3)
+        Text('合同雷达')
+          .fontSize(10)
+          .fontColor(COLOR_MUTED)
+          .margin({ left: 5 })
+      }
     }
     .width('100%')
-    .height(52)
-    .padding({ left: 10, right: 16 })
+    .height(58)
+    .padding({ left: 16, right: 18 })
     .alignItems(VerticalAlign.Center)
   }
 
@@ -653,62 +729,83 @@ struct Index {
       Column() {
         Row() {
           Column() {
-            Text('合同雷达')
-              .fontSize(28)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(COLOR_TEXT)
-            Text('签前 3 分钟，看清租房合同')
+            Text(this.getGreeting() + '，' + this.getDisplayName())
               .fontSize(13)
               .fontColor(COLOR_SECONDARY)
-              .margin({ top: 4 })
+            Text('安心签约，从看清合同开始')
+              .fontSize(24)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(COLOR_TEXT)
+              .margin({ top: 5 })
           }
           .alignItems(HorizontalAlign.Start)
-          Blank()
-          Text('AI 审查')
-            .fontSize(10)
-            .fontColor('#FFFFFF')
-            .backgroundColor(COLOR_NAVY)
-            .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-            .borderRadius(6)
-        }
-        .width('100%')
-        .alignItems(VerticalAlign.Top)
-
-        Column() {
-          Text('AI 合同风险审查')
-            .fontSize(22)
-            .fontWeight(FontWeight.Bold)
-            .fontColor('#FFFFFF')
-          Text('标出风险条款 · 解释法律依据 · 生成谈判话术')
-            .fontSize(13)
-            .fontColor('#B9C9DC')
-            .margin({ top: 6 })
-          Row() {
-            Button('开始审查')
-              .height(44)
-              .fontSize(14)
-              .fontColor(COLOR_NAVY)
-              .backgroundColor('#FFFFFF')
-              .borderRadius(22)
-              .onClick(() => this.startAnalysis())
-            Button('审查说明')
-              .height(44)
-              .fontSize(14)
-              .fontColor('#FFFFFF')
-              .backgroundColor('#00000000')
-              .border({ width: 1, color: '#5A7A9A' })
-              .borderRadius(22)
-              .margin({ left: 10 })
-              .onClick(() => this.showUsage())
+          .layoutWeight(1)
+          Stack() {
+            Image($r('app.media.avatar_default'))
+              .width(48)
+              .height(48)
+              .borderRadius(24)
           }
-          .margin({ top: 18 })
+          .width(48)
+          .height(48)
+          .borderRadius(24)
+          .border({ width: 2, color: COLOR_CARD })
+          .shadow({ radius: 10, color: '#18000000', offsetY: 4 })
         }
         .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        .backgroundColor(COLOR_NAVY)
-        .padding(20)
-        .borderRadius(20)
-        .margin({ top: 20 })
+        .alignItems(VerticalAlign.Center)
+
+        Stack({ alignContent: Alignment.BottomStart }) {
+          Image($r('app.media.hero_home'))
+            .width('100%')
+            .height('100%')
+            .objectFit(ImageFit.Cover)
+          Column() {
+            Text('AI 智能审查')
+              .fontSize(10)
+              .fontColor(COLOR_CREAM)
+              .backgroundColor('#22FFFFFF')
+              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+              .borderRadius(10)
+            Text('AI 合同风险审查')
+              .fontSize(22)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#FFFFFF')
+              .margin({ top: 10 })
+            Text('押金 · 违约金 · 维修责任 · 提前解约')
+              .fontSize(10)
+              .fontColor('#C9D9D3')
+              .margin({ top: 7 })
+            Row() {
+              Button('开始审查')
+                .height(42)
+                .fontSize(14)
+                .fontColor(COLOR_NAVY)
+                .backgroundColor('#FFFFFF')
+                .borderRadius(21)
+                .onClick(() => this.startAnalysis())
+              Button('审查说明')
+                .height(42)
+                .fontSize(13)
+                .fontColor('#FFFFFF')
+                .backgroundColor('#1AFFFFFF')
+                .border({ width: 1, color: '#4DFFFFFF' })
+                .borderRadius(21)
+                .margin({ left: 9 })
+                .onClick(() => this.showUsage())
+            }
+            .margin({ top: 16 })
+          }
+          .width('57%')
+          .alignItems(HorizontalAlign.Start)
+          .padding({ left: 20, right: 8, top: 18, bottom: 18 })
+        }
+        .width('100%')
+        .height(246)
+        .borderRadius(24)
+        .clip(true)
+        .margin({ top: 18 })
+        .shadow({ radius: 18, color: '#1A123B36', offsetY: 8 })
 
         Column() {
           Row() {
@@ -718,107 +815,94 @@ struct Index {
             Blank()
             Text('标准合同')
               .fontSize(10)
-              .fontColor(COLOR_BLUE)
-              .backgroundColor(COLOR_BLUE_BG)
-              .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-              .borderRadius(4)
+              .fontColor(COLOR_NAVY)
+              .backgroundColor(COLOR_SOFT)
+              .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+              .borderRadius(10)
           }
           .width('100%')
 
-          Text(this.contract.name)
-            .fontSize(18)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(COLOR_TEXT)
-            .margin({ top: 10 })
-          Text(this.contract.parties)
-            .fontSize(12)
-            .fontColor(COLOR_SECONDARY)
-            .margin({ top: 4 })
-          Text(this.contract.address)
-            .fontSize(12)
-            .fontColor(COLOR_MUTED)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .margin({ top: 2 })
-
           Row() {
-            Text(this.contract.clauses.length.toString() + ' 条条款')
-              .fontSize(11)
-              .fontColor(COLOR_SECONDARY)
-            Text('·')
-              .fontSize(11)
-              .fontColor(COLOR_MUTED)
-              .margin({ left: 6, right: 6 })
-            Text(this.analysis.risks.length.toString() + ' 个风险点')
-              .fontSize(11)
-              .fontColor(COLOR_RED)
+            Image($r('app.media.contract_thumb'))
+              .width(62)
+              .height(78)
+              .objectFit(ImageFit.Contain)
+            Column() {
+              Text(this.contract.name)
+                .fontSize(18)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(COLOR_TEXT)
+              Text(this.contract.parties)
+                .fontSize(10)
+                .fontColor(COLOR_SECONDARY)
+                .lineHeight(16)
+                .margin({ top: 5 })
+              Text(this.contract.address)
+                .fontSize(9)
+                .fontColor(COLOR_MUTED)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .margin({ top: 3 })
+              Row() {
+                Text(this.contract.clauses.length.toString() + ' 条条款')
+                  .fontSize(10)
+                  .fontColor(COLOR_SECONDARY)
+                Text('·')
+                  .fontSize(10)
+                  .fontColor(COLOR_MUTED)
+                  .margin({ left: 5, right: 5 })
+                Text(this.analysis.risks.length.toString() + ' 个风险点')
+                  .fontSize(10)
+                  .fontColor(COLOR_RED)
+              }
+              .margin({ top: 6 })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            .margin({ left: 12 })
           }
-          .margin({ top: 12 })
+          .width('100%')
+          .margin({ top: 10 })
 
           Button('开始审查')
             .width('100%')
             .height(46)
             .fontSize(15)
+            .fontWeight(FontWeight.Medium)
             .fontColor('#FFFFFF')
             .backgroundColor(COLOR_NAVY)
             .borderRadius(23)
-            .margin({ top: 16 })
+            .margin({ top: 14 })
             .onClick(() => this.startAnalysis())
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
         .backgroundColor(COLOR_CARD)
         .padding(16)
-        .borderRadius(16)
+        .borderRadius(20)
         .margin({ top: 14 })
+        .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
 
         Row() {
-          Column() {
-            Text('历史记录')
-              .fontSize(15)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(COLOR_TEXT)
-            Text('查看已分析合同')
-              .fontSize(11)
-              .fontColor(COLOR_SECONDARY)
-              .margin({ top: 4 })
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-          .onClick(() => {
-            this.loadHistory();
-            this.screen = AppScreen.History;
-          })
-          Divider()
-            .vertical(true)
-            .height(36)
-            .color(COLOR_BORDER)
-            .margin({ left: 14, right: 14 })
-          Column() {
-            Text('使用说明')
-              .fontSize(15)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(COLOR_TEXT)
-            Text('如何看风险报告')
-              .fontSize(11)
-              .fontColor(COLOR_SECONDARY)
-              .margin({ top: 4 })
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-          .onClick(() => this.showUsage())
+          this.QuickAction($r('app.media.tab_history_on'), '历史记录', '查看已分析合同', 'history', true)
+          this.QuickAction($r('app.media.ic_help'), '使用说明', '如何看风险报告', 'usage', false)
         }
         .width('100%')
-        .backgroundColor(COLOR_CARD)
-        .padding(16)
-        .borderRadius(16)
-        .margin({ top: 14 })
+        .margin({ top: 12 })
 
-        Text('本工具仅提供合同风险提示与谈判参考，不构成正式法律意见。')
-          .fontSize(10)
-          .fontColor(COLOR_MUTED)
-          .lineHeight(16)
-          .margin({ top: 18 })
+        Row() {
+          Image($r('app.media.ic_shield_alert'))
+            .width(14)
+            .height(14)
+          Text('本工具仅提供合同风险提示与谈判参考，不构成正式法律意见。')
+            .fontSize(10)
+            .fontColor(COLOR_MUTED)
+            .lineHeight(16)
+            .margin({ left: 6 })
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.Center)
+        .margin({ top: 18 })
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 16, bottom: 28 })
@@ -829,20 +913,72 @@ struct Index {
   }
 
   @Builder
+  QuickAction(icon: Resource, title: string, subtitle: string, action: string, first: boolean) {
+    Row() {
+      Stack() {
+        Image(icon)
+          .width(22)
+          .height(22)
+      }
+      .width(40)
+      .height(40)
+      .backgroundColor(COLOR_SOFT)
+      .borderRadius(13)
+
+      Column() {
+        Text(title)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(COLOR_TEXT)
+        Text(subtitle)
+          .fontSize(10)
+          .fontColor(COLOR_SECONDARY)
+          .margin({ top: 3 })
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      .margin({ left: 9 })
+
+      Text('›')
+        .fontSize(18)
+        .fontColor(COLOR_MUTED)
+    }
+    .layoutWeight(1)
+    .height(72)
+    .backgroundColor(COLOR_CARD)
+    .padding({ left: 12, right: 10 })
+    .borderRadius(18)
+    .margin({ left: first ? 0 : 10 })
+    .onClick(() => {
+      if (action === 'history') {
+        this.loadHistory();
+        this.screen = AppScreen.History;
+      } else {
+        this.showUsage();
+      }
+    })
+  }
+
+  @Builder
   AnalyzingView() {
     Column() {
+      Image($r('app.media.analyzing'))
+        .width(196)
+        .height(196)
+        .objectFit(ImageFit.Contain)
       LoadingProgress()
-        .width(44)
-        .height(44)
+        .width(30)
+        .height(30)
         .color(COLOR_NAVY)
+        .margin({ top: 4 })
 
       Text('已等待')
         .fontSize(11)
         .fontColor(COLOR_MUTED)
-        .margin({ top: 18 })
+        .margin({ top: 10 })
       Row() {
         Text(this.elapsedSeconds.toString())
-          .fontSize(46)
+          .fontSize(44)
           .fontWeight(FontWeight.Bold)
           .fontColor(COLOR_NAVY)
         Text('秒')
@@ -856,13 +992,13 @@ struct Index {
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
         .fontColor(COLOR_TEXT)
-        .margin({ top: 16 })
+        .margin({ top: 12 })
       Text('识别风险条款 · 匹配法律依据 · 生成修改建议')
-        .fontSize(12)
+        .fontSize(11)
         .fontColor(COLOR_SECONDARY)
         .margin({ top: 6 })
       Text('通常需要 10–20 秒，请稍候')
-        .fontSize(11)
+        .fontSize(10)
         .fontColor(COLOR_MUTED)
         .margin({ top: 10 })
     }
@@ -882,104 +1018,138 @@ struct Index {
         Scroll() {
           Column() {
             Row() {
-              Column() {
-                Text(this.getCurrentScore().toString())
-                  .fontSize(52)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(this.getScoreColor())
-                Text('综合风险分')
-                  .fontSize(12)
-                  .fontColor(COLOR_SECONDARY)
-                  .margin({ top: 2 })
+              Stack() {
+                Progress({ value: this.getCurrentScore(), total: 100, type: ProgressType.Ring })
+                  .width(116)
+                  .height(116)
+                  .color(this.getScoreColor())
+                  .backgroundColor('#EDF2EE')
+                  .style({ strokeWidth: 10 })
+                Column() {
+                  Text(this.getCurrentScore().toString())
+                    .fontSize(34)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(this.getScoreColor())
+                  Text('风险分')
+                    .fontSize(10)
+                    .fontColor(COLOR_SECONDARY)
+                }
+                .alignItems(HorizontalAlign.Center)
               }
-              .width(110)
-              .alignItems(HorizontalAlign.Start)
+              .width(116)
+              .height(116)
 
               Column() {
                 Row() {
                   Text(this.getScoreLabel())
-                    .fontSize(15)
-                    .fontWeight(FontWeight.Medium)
+                    .fontSize(16)
+                    .fontWeight(FontWeight.Bold)
                     .fontColor(this.getScoreColor())
                   Text(this.analysis.source === 'api' ? 'AI 分析' : '本地分析')
                     .fontSize(9)
                     .fontColor(this.analysis.source === 'api' ? COLOR_GREEN : COLOR_SECONDARY)
-                    .backgroundColor(this.analysis.source === 'api' ? COLOR_GREEN_BG : '#EEF1F4')
-                    .padding({ left: 5, right: 5, top: 2, bottom: 2 })
-                    .borderRadius(4)
+                    .backgroundColor(this.analysis.source === 'api' ? COLOR_GREEN_BG : COLOR_SOFT)
+                    .padding({ left: 6, right: 6, top: 3, bottom: 3 })
+                    .borderRadius(8)
                     .margin({ left: 8 })
-                  Blank()
-                  Text('初次评分 ' + this.analysis.overallScore.toString())
-                    .fontSize(10)
-                    .fontColor(COLOR_MUTED)
                 }
                 .width('100%')
+                Text('初次评分 ' + this.analysis.overallScore.toString())
+                  .fontSize(10)
+                  .fontColor(COLOR_MUTED)
+                  .margin({ top: 4 })
                 Text(this.analysis.summary)
-                  .fontSize(12)
+                  .fontSize(11)
                   .fontColor(COLOR_SECONDARY)
-                  .lineHeight(19)
+                  .lineHeight(18)
                   .maxLines(3)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .margin({ top: 6 })
+                  .margin({ top: 7 })
                 Row() {
                   Text('高 ' + this.analysis.highCount.toString())
                     .fontSize(10)
                     .fontColor(COLOR_RED)
                     .backgroundColor(COLOR_RED_BG)
-                    .padding({ left: 6, right: 6, top: 3, bottom: 3 })
-                    .borderRadius(4)
+                    .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+                    .borderRadius(8)
                   Text('中 ' + this.analysis.mediumCount.toString())
                     .fontSize(10)
                     .fontColor(COLOR_AMBER)
                     .backgroundColor(COLOR_AMBER_BG)
-                    .padding({ left: 6, right: 6, top: 3, bottom: 3 })
-                    .borderRadius(4)
+                    .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+                    .borderRadius(8)
+                    .margin({ left: 6 })
+                  Text('低 ' + this.analysis.lowCount.toString())
+                    .fontSize(10)
+                    .fontColor(COLOR_GREEN)
+                    .backgroundColor(COLOR_GREEN_BG)
+                    .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+                    .borderRadius(8)
                     .margin({ left: 6 })
                 }
                 .margin({ top: 8 })
               }
               .layoutWeight(1)
               .alignItems(HorizontalAlign.Start)
-              .margin({ left: 14 })
+              .margin({ left: 18 })
             }
             .width('100%')
             .backgroundColor(COLOR_CARD)
             .padding(18)
-            .borderRadius(18)
+            .borderRadius(22)
+            .shadow({ radius: 16, color: '#12123B36', offsetY: 6 })
 
             Column() {
-              Text('风险分布')
-                .fontSize(15)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(COLOR_TEXT)
+              Row() {
+                Text('风险维度')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(COLOR_TEXT)
+                Blank()
+                Text('分值越高越需关注')
+                  .fontSize(9)
+                  .fontColor(COLOR_MUTED)
+              }
+              .width('100%')
               ForEach(this.analysis.categoryScores, (category: CategoryScore) => {
                 Column() {
                   Row() {
-                    Text(category.name)
-                      .fontSize(11)
-                      .fontColor(COLOR_SECONDARY)
+                    Row() {
+                      Row()
+                        .width(6)
+                        .height(6)
+                        .backgroundColor(barColor(category.score))
+                        .borderRadius(3)
+                      Text(category.name)
+                        .fontSize(11)
+                        .fontColor(COLOR_SECONDARY)
+                        .margin({ left: 6 })
+                    }
                     Blank()
                     Text(category.score.toString())
                       .fontSize(11)
+                      .fontWeight(FontWeight.Medium)
                       .fontColor(barColor(category.score))
                   }
                   .width('100%')
                   Progress({ value: category.score, total: 100, type: ProgressType.Linear })
-                    .height(6)
+                    .height(7)
                     .color(barColor(category.score))
-                    .backgroundColor('#EEF1F4')
-                    .margin({ top: 4 })
+                    .backgroundColor('#EEF2EE')
+                    .borderRadius(4)
+                    .margin({ top: 5 })
                 }
                 .width('100%')
-                .margin({ top: 10 })
+                .margin({ top: 12 })
               }, (category: CategoryScore) => category.name)
             }
             .width('100%')
             .backgroundColor(COLOR_CARD)
-            .padding(16)
-            .borderRadius(16)
+            .padding(18)
+            .borderRadius(22)
             .margin({ top: 12 })
             .alignItems(HorizontalAlign.Start)
+            .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
 
             Row() {
               Text('风险条款')
@@ -1064,12 +1234,15 @@ struct Index {
           .fontSize(10)
           .fontColor(levelColor(risk.level))
           .backgroundColor(levelBg(risk.level))
-          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-          .borderRadius(4)
+          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+          .borderRadius(8)
         Text(risk.riskType)
           .fontSize(10)
           .fontColor(COLOR_SECONDARY)
-          .margin({ left: 8 })
+          .backgroundColor(COLOR_SOFT_SAND)
+          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+          .borderRadius(8)
+          .margin({ left: 6 })
         Blank()
         Text(risk.clauseTitle)
           .fontSize(10)
@@ -1078,20 +1251,21 @@ struct Index {
       .width('100%')
 
       Text(risk.title)
-        .fontSize(16)
-        .fontWeight(FontWeight.Medium)
+        .fontSize(17)
+        .fontWeight(FontWeight.Bold)
         .fontColor(COLOR_TEXT)
-        .margin({ top: 8 })
+        .margin({ top: 10 })
       Text(risk.reason)
-        .fontSize(12)
+        .fontSize(11)
         .fontColor(COLOR_SECONDARY)
         .lineHeight(18)
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .margin({ top: 4 })
+        .margin({ top: 5 })
       Row() {
         Text('查看详情与话术')
           .fontSize(11)
+          .fontWeight(FontWeight.Medium)
           .fontColor(COLOR_BLUE)
         Blank()
         if (this.isAccepted(risk.id)) {
@@ -1099,19 +1273,24 @@ struct Index {
             .fontSize(10)
             .fontColor(COLOR_GREEN)
             .backgroundColor(COLOR_GREEN_BG)
-            .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-            .borderRadius(4)
+            .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+            .borderRadius(8)
         }
+        Text('›')
+          .fontSize(18)
+          .fontColor(COLOR_MUTED)
+          .margin({ left: 6 })
       }
       .width('100%')
-      .margin({ top: 10 })
+      .margin({ top: 12 })
     }
     .width('100%')
     .backgroundColor(COLOR_CARD)
-    .padding(14)
-    .borderRadius(14)
+    .padding(16)
+    .borderRadius(18)
     .margin({ top: 10 })
     .alignItems(HorizontalAlign.Start)
+    .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
     .onClick(() => this.openRisk(risk.id))
   }
 
@@ -1144,9 +1323,10 @@ struct Index {
     }
     .width('100%')
     .backgroundColor(COLOR_CARD)
-    .padding(12)
-    .borderRadius(12)
+    .padding(14)
+    .borderRadius(16)
     .margin({ top: 8 })
+    .shadow({ radius: 10, color: '#08123B36', offsetY: 3 })
     .onClick(() => this.openClause(clause))
   }
 
@@ -1197,9 +1377,9 @@ struct Index {
           .fontSize(13)
           .fontColor(COLOR_TEXT)
           .lineHeight(21)
-          .backgroundColor('#F7F8FA')
-          .padding(12)
-          .borderRadius(10)
+          .backgroundColor(COLOR_SOFT)
+          .padding(14)
+          .borderRadius(14)
           .width('100%')
 
         this.SectionTitle('风险在哪里')
@@ -1227,8 +1407,8 @@ struct Index {
           .fontColor(COLOR_GREEN)
           .lineHeight(21)
           .backgroundColor(COLOR_GREEN_BG)
-          .padding(12)
-          .borderRadius(10)
+          .padding(14)
+          .borderRadius(14)
           .width('100%')
 
         this.SectionTitle('谈判话术')
@@ -1283,8 +1463,8 @@ struct Index {
     }
     .width('100%')
     .backgroundColor(COLOR_BLUE_BG)
-    .padding(12)
-    .borderRadius(10)
+    .padding(14)
+    .borderRadius(14)
     .margin({ top: 8 })
     .alignItems(HorizontalAlign.Start)
   }
@@ -1296,7 +1476,7 @@ struct Index {
         Text(script.tone)
           .fontSize(10)
           .fontColor(COLOR_NAVY)
-          .backgroundColor('#E8EEF6')
+          .backgroundColor(COLOR_SOFT)
           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
           .borderRadius(4)
         Blank()
@@ -1317,9 +1497,9 @@ struct Index {
         .width('100%')
     }
     .width('100%')
-    .backgroundColor('#F7F8FA')
-    .padding(12)
-    .borderRadius(10)
+    .backgroundColor(COLOR_SOFT_SAND)
+    .padding(14)
+    .borderRadius(14)
     .margin({ top: 8 })
   }
 
@@ -1381,9 +1561,10 @@ struct Index {
             }
             .width('100%')
             .backgroundColor(COLOR_CARD)
-            .padding(12)
-            .borderRadius(12)
+            .padding(14)
+            .borderRadius(16)
             .margin({ top: 10 })
+            .shadow({ radius: 10, color: '#08123B36', offsetY: 3 })
           }, (risk: RiskItem) => risk.id)
 
           Row() {
@@ -1410,9 +1591,10 @@ struct Index {
           }
           .width('100%')
           .backgroundColor(COLOR_CARD)
-          .padding(14)
-          .borderRadius(12)
+          .padding(16)
+          .borderRadius(18)
           .margin({ top: 14 })
+          .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
 
           Button('生成对比')
             .width('100%')
@@ -1469,8 +1651,9 @@ struct Index {
           }
           .width('100%')
           .backgroundColor(COLOR_CARD)
-          .padding(16)
-          .borderRadius(16)
+          .padding(18)
+          .borderRadius(22)
+          .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
 
           if (this.getAcceptedRisks().length === 0) {
             this.EmptyState('还没有接受任何修改', '回到建议修订版，打开至少一条建议')
@@ -1559,10 +1742,11 @@ struct Index {
               }
               .width('100%')
               .backgroundColor(COLOR_CARD)
-              .padding(14)
-              .borderRadius(14)
+              .padding(16)
+              .borderRadius(18)
               .margin({ top: 10 })
               .alignItems(HorizontalAlign.Start)
+              .shadow({ radius: 10, color: '#08123B36', offsetY: 3 })
             }, (risk: RiskItem) => risk.id)
 
             Button('导出风险报告')
@@ -1629,10 +1813,11 @@ struct Index {
             }
             .width('100%')
             .backgroundColor(COLOR_CARD)
-            .padding(14)
-            .borderRadius(14)
+            .padding(16)
+            .borderRadius(18)
             .margin({ top: 10 })
             .alignItems(HorizontalAlign.Start)
+            .shadow({ radius: 10, color: '#08123B36', offsetY: 3 })
           }, (risk: RiskItem) => risk.id)
 
           Button('导出风险报告')
@@ -1673,18 +1858,18 @@ struct Index {
               Text(this.analysis.source === 'api' ? 'AI 分析' : '本地分析')
                 .fontSize(9)
                 .fontColor('#FFFFFF')
-                .backgroundColor(this.analysis.source === 'api' ? '#2E7D5B' : '#2A4A6A')
+                .backgroundColor(this.analysis.source === 'api' ? '#2E7D5B' : '#5A6F68')
                 .padding({ left: 6, right: 6, top: 3, bottom: 3 })
                 .borderRadius(4)
             }
             .width('100%')
             Text(this.contract.name)
               .fontSize(13)
-              .fontColor('#B9C9DC')
+              .fontColor('#C9D9D3')
               .margin({ top: 8 })
             Text('分析时间 ' + this.analysis.analyzedAt)
               .fontSize(10)
-              .fontColor('#8FA6BC')
+              .fontColor('#A9BDB6')
               .margin({ top: 4 })
 
             Row() {
@@ -1695,12 +1880,12 @@ struct Index {
                   .fontColor('#FFFFFF')
                 Text('初次评分')
                   .fontSize(10)
-                  .fontColor('#B9C9DC')
+                  .fontColor('#C9D9D3')
               }
               .alignItems(HorizontalAlign.Start)
               Text('→')
                 .fontSize(18)
-                .fontColor('#8FA6BC')
+                .fontColor('#A9BDB6')
                 .margin({ left: 14, right: 14 })
               Column() {
                 Text(this.getCurrentScore().toString())
@@ -1709,7 +1894,7 @@ struct Index {
                   .fontColor('#FFFFFF')
                 Text('当前')
                   .fontSize(10)
-                  .fontColor('#B9C9DC')
+                  .fontColor('#C9D9D3')
               }
               .alignItems(HorizontalAlign.Start)
               Blank()
@@ -1720,7 +1905,7 @@ struct Index {
                   .fontColor('#FFFFFF')
                 Text('已接受修改')
                   .fontSize(10)
-                  .fontColor('#B9C9DC')
+                  .fontColor('#C9D9D3')
               }
               .alignItems(HorizontalAlign.End)
             }
@@ -1730,8 +1915,9 @@ struct Index {
           }
           .width('100%')
           .backgroundColor(COLOR_NAVY)
-          .padding(18)
-          .borderRadius(18)
+          .padding(20)
+          .borderRadius(22)
+          .shadow({ radius: 16, color: '#1A123B36', offsetY: 6 })
           .alignItems(HorizontalAlign.Start)
 
           Column() {
@@ -1770,9 +1956,10 @@ struct Index {
           }
           .width('100%')
           .backgroundColor(COLOR_CARD)
-          .padding(16)
-          .borderRadius(16)
+          .padding(18)
+          .borderRadius(20)
           .margin({ top: 12 })
+          .shadow({ radius: 12, color: '#0D123B36', offsetY: 4 })
           .alignItems(HorizontalAlign.Start)
 
           if (this.getAcceptedRisks().length > 0) {
@@ -1865,10 +2052,11 @@ struct Index {
             }
             .width('100%')
             .backgroundColor(COLOR_CARD)
-            .padding(14)
-            .borderRadius(14)
+            .padding(16)
+            .borderRadius(18)
             .margin({ top: 10 })
             .alignItems(HorizontalAlign.Start)
+            .shadow({ radius: 10, color: '#08123B36', offsetY: 3 })
           }, (risk: RiskItem) => 'top_' + risk.id)
 
           Text('法律依据')
@@ -1936,57 +2124,113 @@ struct Index {
       Scroll() {
         Column() {
           if (!this.loggedIn) {
-            this.EmptyState('登录后查看历史记录', '历史记录保存在服务器，并按账号隔离')
+            this.IllustratedEmpty($r('app.media.empty_history'), '登录后查看历史记录', '历史记录保存在服务器，并按账号隔离')
             Button('去登录')
               .width('100%')
-              .height(44)
-              .fontSize(13)
+              .height(46)
+              .fontSize(14)
               .fontColor('#FFFFFF')
               .backgroundColor(COLOR_NAVY)
-              .borderRadius(22)
+              .borderRadius(23)
               .margin({ top: 12 })
               .onClick(() => {
                 this.screen = AppScreen.Profile;
               })
           } else if (this.history.length === 0) {
-            this.EmptyState('还没有分析记录', '分析一份合同后，记录会保存在这里')
+            this.IllustratedEmpty($r('app.media.empty_history'), '还没有审查记录', '分析一份合同后，记录会自动保存在这里')
             Button('开始审查')
               .width('100%')
-              .height(44)
-              .fontSize(13)
+              .height(46)
+              .fontSize(14)
               .fontColor('#FFFFFF')
               .backgroundColor(COLOR_NAVY)
-              .borderRadius(22)
+              .borderRadius(23)
               .margin({ top: 12 })
               .onClick(() => this.startAnalysis())
           } else {
-            ForEach(this.history, (record: HistoryRecord) => {
+            Row() {
               Column() {
-                Row() {
-                  Text(record.contractName)
-                    .fontSize(14)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor(COLOR_TEXT)
-                    .layoutWeight(1)
-                  Text(record.score.toString())
-                    .fontSize(20)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(this.getHistoryScoreColor(record))
-                }
-                .width('100%')
-                Text(record.analyzedAt + '  ·  高 ' + record.highCount.toString() +
-                  ' / 中 ' + record.mediumCount.toString() +
-                  '  ·  ' + (record.source === 'api' ? 'AI 分析' : '本地分析'))
+                Text('审查足迹')
+                  .fontSize(22)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(COLOR_TEXT)
+                Text('每一次审查，都让签约更有底气')
                   .fontSize(11)
                   .fontColor(COLOR_SECONDARY)
-                  .margin({ top: 6 })
+                  .margin({ top: 4 })
+              }
+              .alignItems(HorizontalAlign.Start)
+              Blank()
+              Text(this.history.length.toString() + ' 次')
+                .fontSize(11)
+                .fontColor(COLOR_NAVY)
+                .backgroundColor(COLOR_SOFT)
+                .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+                .borderRadius(12)
+            }
+            .width('100%')
+            .margin({ bottom: 4 })
+
+            ForEach(this.history, (record: HistoryRecord) => {
+              Row() {
+                Stack() {
+                  Image($r('app.media.contract_thumb'))
+                    .width(46)
+                    .height(58)
+                    .objectFit(ImageFit.Contain)
+                }
+                .width(54)
+                .height(64)
+                .backgroundColor(COLOR_SOFT)
+                .borderRadius(12)
+
+                Column() {
+                  Text(record.contractName)
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(COLOR_TEXT)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text(record.analyzedAt)
+                    .fontSize(10)
+                    .fontColor(COLOR_MUTED)
+                    .margin({ top: 4 })
+                  Row() {
+                    Text(record.source === 'api' ? 'AI 分析' : '本地分析')
+                      .fontSize(9)
+                      .fontColor(record.source === 'api' ? COLOR_GREEN : COLOR_SECONDARY)
+                      .backgroundColor(record.source === 'api' ? COLOR_GREEN_BG : COLOR_SOFT)
+                      .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                      .borderRadius(7)
+                    Text('高 ' + record.highCount.toString() + ' · 中 ' + record.mediumCount.toString())
+                      .fontSize(9)
+                      .fontColor(COLOR_SECONDARY)
+                      .margin({ left: 8 })
+                  }
+                  .margin({ top: 5 })
+                }
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Start)
+                .margin({ left: 12 })
+
+                Column() {
+                  Text(record.score.toString())
+                    .fontSize(25)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(this.getHistoryScoreColor(record))
+                  Text('风险分')
+                    .fontSize(9)
+                    .fontColor(COLOR_MUTED)
+                }
+                .alignItems(HorizontalAlign.End)
               }
               .width('100%')
               .backgroundColor(COLOR_CARD)
               .padding(14)
-              .borderRadius(14)
+              .borderRadius(18)
               .margin({ top: 10 })
-              .alignItems(HorizontalAlign.Start)
+              .alignItems(VerticalAlign.Center)
+              .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
               .onClick(() => this.openHistory(record))
             }, (record: HistoryRecord) => record.id)
 
@@ -1995,7 +2239,7 @@ struct Index {
               .height(42)
               .fontSize(12)
               .fontColor(COLOR_SECONDARY)
-              .backgroundColor(COLOR_CARD)
+              .backgroundColor('#00000000')
               .border({ width: 1, color: COLOR_BORDER })
               .borderRadius(21)
               .margin({ top: 16 })
@@ -2003,7 +2247,7 @@ struct Index {
           }
         }
         .width('100%')
-        .padding({ left: 16, right: 16, bottom: 28 })
+        .padding({ left: 16, right: 16, top: 12, bottom: 28 })
         .alignItems(HorizontalAlign.Start)
         .constraintSize({ minHeight: '100%' })
         .justifyContent(FlexAlign.Start)
@@ -2047,298 +2291,518 @@ struct Index {
   @Builder
   AuthCard() {
     Column() {
-      Text('登录 / 注册')
-        .fontSize(24)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(COLOR_TEXT)
-      Text('登录后，账号、个人资料和审查记录保存在服务器。')
-        .fontSize(13)
-        .fontColor(COLOR_SECONDARY)
-        .margin({ top: 6 })
+      Row() {
+        Column() {
+          Text(this.authMode === 'login' ? '欢迎回来' : '创建账号')
+            .fontSize(23)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(COLOR_TEXT)
+          Text(this.authMode === 'login' ? '登录后继续查看你的合同审查记录' : '注册后即可开始合同风险审查')
+            .fontSize(11)
+            .fontColor(COLOR_SECONDARY)
+            .margin({ top: 5 })
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Image($r('app.media.ic_shield_alert'))
+          .width(34)
+          .height(34)
+      }
+      .width('100%')
 
       Row() {
         Button('登录')
           .layoutWeight(1)
-          .height(42)
-          .fontSize(14)
+          .height(40)
+          .fontSize(13)
           .fontColor(this.authMode === 'login' ? '#FFFFFF' : COLOR_SECONDARY)
-          .backgroundColor(this.authMode === 'login' ? COLOR_NAVY : '#F1F4F8')
-          .borderRadius(21)
+          .backgroundColor(this.authMode === 'login' ? COLOR_NAVY : '#00000000')
+          .borderRadius(12)
           .onClick(() => {
             this.authMode = 'login';
           })
         Button('注册')
           .layoutWeight(1)
-          .height(42)
-          .fontSize(14)
+          .height(40)
+          .fontSize(13)
           .fontColor(this.authMode === 'register' ? '#FFFFFF' : COLOR_SECONDARY)
-          .backgroundColor(this.authMode === 'register' ? COLOR_NAVY : '#F1F4F8')
-          .borderRadius(21)
-          .margin({ left: 10 })
+          .backgroundColor(this.authMode === 'register' ? COLOR_NAVY : '#00000000')
+          .borderRadius(12)
+          .margin({ left: 4 })
           .onClick(() => {
             this.authMode = 'register';
           })
       }
       .width('100%')
-      .margin({ top: 20 })
+      .padding(4)
+      .backgroundColor('#F5F2EA')
+      .borderRadius(16)
+      .margin({ top: 18 })
 
       if (this.authMode === 'login') {
-        TextInput({ placeholder: '用户名', text: this.loginUsername })
-          .width('100%')
-          .height(46)
-          .backgroundColor('#F7F8FA')
-          .borderRadius(10)
-          .margin({ top: 14 })
-          .onChange((value: string) => {
-            this.loginUsername = value;
-          })
-        TextInput({ placeholder: '密码', text: this.loginPassword })
-          .type(InputType.Password)
-          .width('100%')
-          .height(46)
-          .backgroundColor('#F7F8FA')
-          .borderRadius(10)
-          .margin({ top: 10 })
-          .onChange((value: string) => {
-            this.loginPassword = value;
-          })
+        Row() {
+          Image($r('app.media.ic_user'))
+            .width(18)
+            .height(18)
+            .margin({ left: 14, right: 10 })
+          TextInput({ placeholder: '请输入用户名', text: this.loginUsername })
+            .layoutWeight(1)
+            .height(48)
+            .fontSize(14)
+            .backgroundColor('#00000000')
+            .padding({ left: 0 })
+            .onChange((value: string) => {
+              this.loginUsername = value;
+            })
+        }
+        .width('100%')
+        .height(48)
+        .backgroundColor('#F8F6F1')
+        .border({ width: 1, color: COLOR_BORDER })
+        .borderRadius(14)
+        .margin({ top: 16 })
+
+        Row() {
+          Image($r('app.media.ic_lock'))
+            .width(18)
+            .height(18)
+            .margin({ left: 14, right: 10 })
+          TextInput({ placeholder: '请输入密码', text: this.loginPassword })
+            .type(InputType.Password)
+            .layoutWeight(1)
+            .height(48)
+            .fontSize(14)
+            .backgroundColor('#00000000')
+            .padding({ left: 0 })
+            .onChange((value: string) => {
+              this.loginPassword = value;
+            })
+        }
+        .width('100%')
+        .height(48)
+        .backgroundColor('#F8F6F1')
+        .border({ width: 1, color: COLOR_BORDER })
+        .borderRadius(14)
+        .margin({ top: 10 })
+
         Button(this.authLoading ? '登录中...' : '登录')
           .width('100%')
-          .height(46)
+          .height(48)
           .fontSize(15)
+          .fontWeight(FontWeight.Medium)
           .fontColor('#FFFFFF')
           .backgroundColor(COLOR_NAVY)
-          .borderRadius(23)
+          .borderRadius(24)
           .margin({ top: 18 })
+          .shadow({ radius: 12, color: '#26123B36', offsetY: 5 })
           .enabled(!this.authLoading)
           .onClick(() => this.handleLogin())
-        Text('首次使用可注册账号')
-          .fontSize(11)
+        Text('默认体验账号：student01 / 123456')
+          .fontSize(10)
           .fontColor(COLOR_MUTED)
+          .width('100%')
+          .textAlign(TextAlign.Center)
           .margin({ top: 12 })
       } else {
-        TextInput({ placeholder: '用户名（至少 3 个字符）', text: this.registerUsername })
-          .width('100%')
-          .height(46)
-          .backgroundColor('#F7F8FA')
-          .borderRadius(10)
-          .margin({ top: 14 })
-          .onChange((value: string) => {
-            this.registerUsername = value;
-          })
-        TextInput({ placeholder: '密码（至少 6 个字符）', text: this.registerPassword })
-          .type(InputType.Password)
-          .width('100%')
-          .height(46)
-          .backgroundColor('#F7F8FA')
-          .borderRadius(10)
-          .margin({ top: 10 })
-          .onChange((value: string) => {
-            this.registerPassword = value;
-          })
-        TextInput({ placeholder: '昵称', text: this.registerNickname })
-          .width('100%')
-          .height(46)
-          .backgroundColor('#F7F8FA')
-          .borderRadius(10)
-          .margin({ top: 10 })
-          .onChange((value: string) => {
-            this.registerNickname = value;
-          })
-        TextInput({ placeholder: '手机号（选填）', text: this.registerPhone })
-          .width('100%')
-          .height(46)
-          .backgroundColor('#F7F8FA')
-          .borderRadius(10)
-          .margin({ top: 10 })
-          .onChange((value: string) => {
-            this.registerPhone = value;
-          })
+        Row() {
+          Image($r('app.media.ic_user'))
+            .width(18)
+            .height(18)
+            .margin({ left: 14, right: 10 })
+          TextInput({ placeholder: '用户名（至少 3 个字符）', text: this.registerUsername })
+            .layoutWeight(1)
+            .height(48)
+            .fontSize(14)
+            .backgroundColor('#00000000')
+            .padding({ left: 0 })
+            .onChange((value: string) => {
+              this.registerUsername = value;
+            })
+        }
+        .width('100%')
+        .height(48)
+        .backgroundColor('#F8F6F1')
+        .border({ width: 1, color: COLOR_BORDER })
+        .borderRadius(14)
+        .margin({ top: 16 })
+
+        Row() {
+          Image($r('app.media.ic_lock'))
+            .width(18)
+            .height(18)
+            .margin({ left: 14, right: 10 })
+          TextInput({ placeholder: '密码（至少 6 个字符）', text: this.registerPassword })
+            .type(InputType.Password)
+            .layoutWeight(1)
+            .height(48)
+            .fontSize(14)
+            .backgroundColor('#00000000')
+            .padding({ left: 0 })
+            .onChange((value: string) => {
+              this.registerPassword = value;
+            })
+        }
+        .width('100%')
+        .height(48)
+        .backgroundColor('#F8F6F1')
+        .border({ width: 1, color: COLOR_BORDER })
+        .borderRadius(14)
+        .margin({ top: 10 })
+
+        Row() {
+          Image($r('app.media.ic_user'))
+            .width(18)
+            .height(18)
+            .margin({ left: 14, right: 10 })
+          TextInput({ placeholder: '昵称', text: this.registerNickname })
+            .layoutWeight(1)
+            .height(48)
+            .fontSize(14)
+            .backgroundColor('#00000000')
+            .padding({ left: 0 })
+            .onChange((value: string) => {
+              this.registerNickname = value;
+            })
+        }
+        .width('100%')
+        .height(48)
+        .backgroundColor('#F8F6F1')
+        .border({ width: 1, color: COLOR_BORDER })
+        .borderRadius(14)
+        .margin({ top: 10 })
+
+        Row() {
+          Image($r('app.media.ic_lock'))
+            .width(18)
+            .height(18)
+            .margin({ left: 14, right: 10 })
+          TextInput({ placeholder: '手机号（选填）', text: this.registerPhone })
+            .layoutWeight(1)
+            .height(48)
+            .fontSize(14)
+            .backgroundColor('#00000000')
+            .padding({ left: 0 })
+            .onChange((value: string) => {
+              this.registerPhone = value;
+            })
+        }
+        .width('100%')
+        .height(48)
+        .backgroundColor('#F8F6F1')
+        .border({ width: 1, color: COLOR_BORDER })
+        .borderRadius(14)
+        .margin({ top: 10 })
+
         Button(this.authLoading ? '注册中...' : '注册')
           .width('100%')
-          .height(46)
+          .height(48)
           .fontSize(15)
+          .fontWeight(FontWeight.Medium)
           .fontColor('#FFFFFF')
           .backgroundColor(COLOR_NAVY)
-          .borderRadius(23)
+          .borderRadius(24)
           .margin({ top: 18 })
+          .shadow({ radius: 12, color: '#26123B36', offsetY: 5 })
           .enabled(!this.authLoading)
           .onClick(() => this.handleRegister())
       }
+
+      Text('账号、个人资料和审查记录均保存在服务器')
+        .fontSize(10)
+        .fontColor(COLOR_MUTED)
+        .width('100%')
+        .textAlign(TextAlign.Center)
+        .margin({ top: 14 })
     }
     .width('100%')
     .backgroundColor(COLOR_CARD)
     .padding(20)
-    .borderRadius(18)
+    .borderRadius(24)
+    .margin({ top: 20 })
     .alignItems(HorizontalAlign.Start)
+    .shadow({ radius: 18, color: '#14123B36', offsetY: 8 })
   }
 
   @Builder
   ProfileCard() {
-    Row() {
-      Stack() {
-        Text(this.currentUser.nickname.length > 0
-          ? this.currentUser.nickname.substring(0, 1)
-          : this.currentUser.username.substring(0, 1))
-          .fontSize(24)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#FFFFFF')
-      }
-      .width(56)
-      .height(56)
-      .backgroundColor(COLOR_NAVY)
-      .borderRadius(28)
-
-      Column() {
-        Text(this.currentUser.nickname)
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(COLOR_TEXT)
-        Text('@' + this.currentUser.username)
-          .fontSize(12)
-          .fontColor(COLOR_SECONDARY)
-          .margin({ top: 4 })
-        if (this.currentUser.phone.length > 0) {
-          Text(this.currentUser.phone)
-            .fontSize(12)
-            .fontColor(COLOR_MUTED)
-            .margin({ top: 4 })
+    Column() {
+      Stack({ alignContent: Alignment.BottomStart }) {
+        Image($r('app.media.profile_cover'))
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+        Row() {
+          Image($r('app.media.avatar_default'))
+            .width(64)
+            .height(64)
+            .borderRadius(32)
+            .border({ width: 3, color: '#FFFFFF' })
+            .shadow({ radius: 8, color: '#33000000', offsetY: 4 })
+          Column() {
+            Row() {
+              Text(this.currentUser.nickname)
+                .fontSize(20)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#FFFFFF')
+              Text('已登录')
+                .fontSize(9)
+                .fontColor(COLOR_CREAM)
+                .backgroundColor('#26FFFFFF')
+                .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                .borderRadius(8)
+                .margin({ left: 8 })
+            }
+            Text('@' + this.currentUser.username)
+              .fontSize(11)
+              .fontColor('#C9D9D3')
+              .margin({ top: 4 })
+            if (this.currentUser.phone.length > 0) {
+              Text(this.currentUser.phone)
+                .fontSize(11)
+                .fontColor('#C9D9D3')
+                .margin({ top: 3 })
+            }
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          .margin({ left: 12 })
         }
+        .width('100%')
+        .padding({ left: 18, right: 18, bottom: 18 })
+        .alignItems(VerticalAlign.Bottom)
       }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      .margin({ left: 14 })
+      .width('100%')
+      .height(184)
+      .clip(true)
+      .borderRadius(22)
+
+      Row() {
+        Column() {
+          Text(this.history.length.toString())
+            .fontSize(20)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(COLOR_NAVY)
+          Text('审查记录')
+            .fontSize(10)
+            .fontColor(COLOR_SECONDARY)
+            .margin({ top: 3 })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+
+        Divider()
+          .vertical(true)
+          .height(28)
+          .color(COLOR_BORDER)
+
+        Column() {
+          Text('云端同步')
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(COLOR_GREEN)
+          Text('账号数据')
+            .fontSize(10)
+            .fontColor(COLOR_SECONDARY)
+            .margin({ top: 3 })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        .padding({ left: 20 })
+
+        Column() {
+          Text('AI 审查')
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(COLOR_AMBER)
+          Text('风险识别')
+            .fontSize(10)
+            .fontColor(COLOR_SECONDARY)
+            .margin({ top: 3 })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        .padding({ left: 16 })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 14, bottom: 14 })
+      .alignItems(VerticalAlign.Center)
     }
     .width('100%')
     .backgroundColor(COLOR_CARD)
-    .padding(18)
-    .borderRadius(18)
+    .borderRadius(22)
+    .shadow({ radius: 16, color: '#12123B36', offsetY: 6 })
   }
 
   @Builder
   ProfileEditCard() {
     Column() {
-      Text('个人信息')
-        .fontSize(16)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(COLOR_TEXT)
+      Row() {
+        Text('个人信息')
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(COLOR_TEXT)
+        Blank()
+        Text('仅自己可见')
+          .fontSize(9)
+          .fontColor(COLOR_GREEN)
+          .backgroundColor(COLOR_GREEN_BG)
+          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+          .borderRadius(9)
+      }
+      .width('100%')
+
       Text('昵称')
         .fontSize(11)
         .fontColor(COLOR_SECONDARY)
-        .margin({ top: 14 })
+        .margin({ top: 16 })
       TextInput({ placeholder: '请输入昵称', text: this.profileNickname })
         .width('100%')
-        .height(46)
-        .backgroundColor('#F7F8FA')
-        .borderRadius(10)
+        .height(48)
+        .fontSize(14)
+        .backgroundColor('#F8F6F1')
+        .border({ width: 1, color: COLOR_BORDER })
+        .borderRadius(14)
         .margin({ top: 6 })
         .onChange((value: string) => {
           this.profileNickname = value;
         })
+
       Text('手机号')
         .fontSize(11)
         .fontColor(COLOR_SECONDARY)
         .margin({ top: 12 })
       TextInput({ placeholder: '请输入手机号', text: this.profilePhone })
         .width('100%')
-        .height(46)
-        .backgroundColor('#F7F8FA')
-        .borderRadius(10)
+        .height(48)
+        .fontSize(14)
+        .backgroundColor('#F8F6F1')
+        .border({ width: 1, color: COLOR_BORDER })
+        .borderRadius(14)
         .margin({ top: 6 })
         .onChange((value: string) => {
           this.profilePhone = value;
         })
+
       Button('保存资料')
         .width('100%')
-        .height(44)
+        .height(46)
         .fontSize(14)
+        .fontWeight(FontWeight.Medium)
         .fontColor('#FFFFFF')
         .backgroundColor(COLOR_NAVY)
-        .borderRadius(22)
+        .borderRadius(23)
         .margin({ top: 16 })
+        .shadow({ radius: 10, color: '#1F123B36', offsetY: 4 })
         .onClick(() => this.saveProfile())
     }
     .width('100%')
     .backgroundColor(COLOR_CARD)
     .padding(18)
-    .borderRadius(18)
+    .borderRadius(22)
     .margin({ top: 14 })
     .alignItems(HorizontalAlign.Start)
+    .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
   }
 
   @Builder
   ProfileMenuCard() {
     Column() {
       Row() {
+        Stack() {
+          Image($r('app.media.tab_history_on'))
+            .width(20)
+            .height(20)
+        }
+        .width(38)
+        .height(38)
+        .backgroundColor(COLOR_SOFT)
+        .borderRadius(12)
         Text('历史记录')
           .fontSize(15)
+          .fontWeight(FontWeight.Medium)
           .fontColor(COLOR_TEXT)
+          .margin({ left: 12 })
         Blank()
         Text(this.history.length.toString() + ' 条')
-          .fontSize(12)
+          .fontSize(11)
           .fontColor(COLOR_SECONDARY)
         Text('›')
-          .fontSize(18)
+          .fontSize(20)
           .fontColor(COLOR_MUTED)
           .margin({ left: 6 })
       }
       .width('100%')
-      .height(48)
+      .height(58)
       .onClick(() => this.goTab(AppScreen.History))
 
       Divider()
         .color(COLOR_BORDER)
+        .margin({ left: 50 })
 
       Row() {
+        Stack() {
+          Text('↪')
+            .fontSize(20)
+            .fontColor(COLOR_RED)
+        }
+        .width(38)
+        .height(38)
+        .backgroundColor(COLOR_RED_BG)
+        .borderRadius(12)
         Text('退出登录')
           .fontSize(15)
+          .fontWeight(FontWeight.Medium)
           .fontColor(COLOR_RED)
+          .margin({ left: 12 })
         Blank()
+        Text('›')
+          .fontSize(20)
+          .fontColor(COLOR_MUTED)
       }
       .width('100%')
-      .height(48)
+      .height(58)
       .onClick(() => this.handleLogout())
     }
     .width('100%')
     .backgroundColor(COLOR_CARD)
     .padding({ left: 16, right: 16 })
-    .borderRadius(18)
+    .borderRadius(22)
     .margin({ top: 14 })
     .alignItems(HorizontalAlign.Start)
+    .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
   }
 
   @Builder
   BottomNav() {
-    Column() {
-      Divider()
-        .color(COLOR_BORDER)
-      Row() {
-        this.NavItem('首页', AppScreen.Home)
-        this.NavItem('历史', AppScreen.History)
-        this.NavItem('我的', AppScreen.Profile)
-      }
-      .width('100%')
-      .height(63)
+    Row() {
+      this.NavItem('首页', AppScreen.Home, $r('app.media.tab_home_on'), $r('app.media.tab_home_off'))
+      this.NavItem('历史', AppScreen.History, $r('app.media.tab_history_on'), $r('app.media.tab_history_off'))
+      this.NavItem('我的', AppScreen.Profile, $r('app.media.tab_profile_on'), $r('app.media.tab_profile_off'))
     }
     .width('100%')
+    .height(72)
+    .padding({ left: 10, right: 10, bottom: 4 })
     .backgroundColor(COLOR_CARD)
+    .shadow({ radius: 16, color: '#16000000', offsetY: -4 })
   }
 
   @Builder
-  NavItem(label: string, target: AppScreen) {
+  NavItem(label: string, target: AppScreen, iconOn: Resource, iconOff: Resource) {
     Column() {
-      Text(label)
-        .fontSize(13)
-        .fontWeight(this.screen === target ? FontWeight.Bold : FontWeight.Normal)
-        .fontColor(this.screen === target ? COLOR_NAVY : COLOR_MUTED)
-      if (this.screen === target) {
-        Row()
-          .width(18)
-          .height(3)
-          .backgroundColor(COLOR_NAVY)
-          .borderRadius(2)
-          .margin({ top: 4 })
+      Stack() {
+        Image(this.screen === target ? iconOn : iconOff)
+          .width(24)
+          .height(24)
       }
+      .width(42)
+      .height(30)
+      .backgroundColor(this.screen === target ? COLOR_SOFT : '#00000000')
+      .borderRadius(12)
+      Text(label)
+        .fontSize(10)
+        .fontWeight(this.screen === target ? FontWeight.Medium : FontWeight.Normal)
+        .fontColor(this.screen === target ? COLOR_NAVY : COLOR_MUTED)
+        .margin({ top: 3 })
     }
     .layoutWeight(1)
     .height('100%')
@@ -2360,6 +2824,29 @@ struct Index {
     }
     .width('100%')
     .padding({ top: 60, bottom: 40 })
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  @Builder
+  IllustratedEmpty(image: Resource, title: string, subtitle: string) {
+    Column() {
+      Image(image)
+        .width(200)
+        .height(150)
+        .objectFit(ImageFit.Contain)
+      Text(title)
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(COLOR_TEXT)
+        .margin({ top: 4 })
+      Text(subtitle)
+        .fontSize(11)
+        .fontColor(COLOR_SECONDARY)
+        .textAlign(TextAlign.Center)
+        .margin({ top: 6 })
+    }
+    .width('100%')
+    .padding({ top: 36, bottom: 18 })
     .alignItems(HorizontalAlign.Center)
   }
 }
