@@ -67,39 +67,34 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup-windows.ps1 -Install
 
 > 没有签名配置时，客户端只能编译出 unsigned HAP，不能安装到模拟器。
 
-### 2. 配置 DeepSeek API Key（后端）
+### 2. 配置 DeepSeek API Key（推荐在管理端）
 
-AI 调用已经移到后端，客户端不保存 Key。在 Windows 终端执行：
+AI 调用已经移到后端，客户端不保存 Key。
+
+推荐流程：
+
+1. 启动后端和管理端。
+2. 浏览器打开 <http://localhost:5173>，用 `admin / admin123` 登录。
+3. 进入“AI 设置”。
+4. 填写 DeepSeek API Key，点击“保存设置”。
+
+Key 会加密存入 `system_config`，网页端之后只显示掩码，不会回传完整 Key。
+
+首次启动也可以先用环境变量兜底：
 
 ```cmd
 setx DEEPSEEK_API_KEY "你的 DeepSeek key"
 ```
 
-执行后关闭并重新打开终端，让环境变量生效。可以先检查：
-
-```cmd
-echo %DEEPSEEK_API_KEY%
-```
-
-不要把这个值截图或提交到 GitHub。
-
-后端模型配置在 `backend\src\main\resources\application.yml`：
-
-```yaml
-ai:
-  base-url: https://api.deepseek.com/v1
-  files-url: https://api.deepseek.com/files
-  api-key: ${DEEPSEEK_API_KEY:}
-  model: deepseek-chat
-  vision-model: deepseek-flash
-```
+执行后重新打开终端。数据库中存在加密 Key 时优先使用数据库 Key，环境变量只作为兜底。
 
 支持情况：
 
 - TXT/粘贴/标准合同：文本模型 `deepseek-chat`
 - 图片合同：视觉模型 `deepseek-flash`
 - PDF/Word：上传 Files API 后引用 `file_id`
-- 未设置 Key 或接口失败时，客户端回退到本地分析
+- 未配置 Key 或接口失败时，客户端回退到本地分析
+- 生产环境建议设置 `CONFIG_SECRET`，用于加密数据库中的 Key
 - 如果只想固定演示本地分析，把 `entry\src\main\ets\config\AiConfig.ets` 中的 `USE_MOCK` 改为 `true`
 
 ### 3. 配置客户端后端地址
@@ -200,7 +195,7 @@ MySQL 默认配置：
 | DevEco Studio | **手动** | 华为官网下载、登录、安装 SDK |
 | HarmonyOS 模拟器 | **手动** | Device Manager 创建 Phone 模拟器 |
 | 应用签名 | **手动** | DevEco 自动签名，需要华为账号 |
-| DeepSeek Key | **手动** | 设置为系统环境变量 `DEEPSEEK_API_KEY`，不要提交 |
+| DeepSeek Key | **手动** | 管理端“AI 设置”保存，数据库加密存储；环境变量仅兜底 |
 | 客户端接入后端 | 已完成 | 登录、资料、历史记录走后端 JWT；AI 仍直连 DeepSeek |
 | 客户端后端地址 | **按环境修改** | 模拟器用 `10.0.2.2:8080`，真机改成电脑局域网 IP |
 | 客户端模板/法条 | 未接入 | 仍使用客户端内置数据 |
@@ -209,7 +204,7 @@ MySQL 默认配置：
 
 1. 运行 `run-backend.bat`，浏览器打开 <http://localhost:8080/api/client/templates>，应返回 JSON。
 2. 运行 `run-admin.bat`，打开 <http://localhost:5173>，用 `admin / admin123` 登录。
-3. 管理端能看到数据看板、用户、模板、规则、法条、分析反馈。
+3. 管理端能看到数据看板、用户、模板、规则、法条、分析反馈，以及“AI 设置”。
 4. 在 DevEco Studio 中打开工程，配置自动签名，启动 Phone 模拟器。
 5. 客户端底部“我的”登录，默认账号 `student01 / 123456`，也可以注册新账号。
 6. 回到首页点击“开始审查”，在导入页选择 TXT/PDF/Word/图片文件、粘贴合同正文，或直接使用标准合同；完成后记录自动写入后端。
@@ -256,7 +251,7 @@ setx JAVA_HOME "C:\Program Files\Eclipse Adoptium\jdk-21.x.x-hotspot"
 
 说明后端 AI 调用没有成功，常见原因：
 
-- 后端启动前没有设置 `DEEPSEEK_API_KEY`
+- 管理端“AI 设置”没有保存 Key，且没有设置 `DEEPSEEK_API_KEY`
 - Key 无效或额度不足
 - DeepSeek 限流（HTTP 429）
 - 后端无法访问 `api.deepseek.com`

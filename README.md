@@ -4,7 +4,7 @@
 
 - **HarmonyOS 客户端**：注册登录、个人信息、合同导入、风险分析、条款解释、建议修订版、合同对比、谈判助手、报告导出、历史记录、使用说明。
 - **Spring Boot 后端**：管理员登录、用户管理、合同模板、风险规则、法条库、分析记录与反馈、统计看板，以及客户端认证、资料、历史、模板和法条接口。
-- **Vue 3 管理端**：登录、数据看板、五类管理页面。
+- **Vue 3 管理端**：登录、数据看板、五类管理页面和 AI 设置。
 
 客户端支持内置标准合同、TXT/文本粘贴、PDF/Word 和合同图片导入；AI 分析由后端代理 DeepSeek，客户端不保存 API Key，适合在 DevEco Studio 模拟器上完成 5–7 分钟演示。
 
@@ -52,7 +52,7 @@ ContractRadar/
 │       ├── api/http.js               Axios 封装
 │       ├── layouts/AdminLayout.vue   管理端布局
 │       ├── router/index.js           路由与登录守卫
-│       └── views/                    登录、看板、五类管理页面
+│       └── views/                    登录、看板、五类管理页面、AI 设置
 ├── docker-compose.yml                MySQL 8.0（可选）
 ├── setup-windows.ps1                 Windows 一键环境脚本
 ├── setup-windows.bat                 Windows 双击入口
@@ -155,6 +155,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup-windows.ps1
 | 风险规则 | 配置风险类型、关键词、等级、解释和修改建议 |
 | 法条库 | 维护法律名称、条号、原文、关键词和生效时间 |
 | 分析与反馈 | 查看分析记录、风险分和结构化结果；处理用户反馈 |
+| AI 设置 | 维护 API 地址、文本/视觉模型和 API Key；Key 加密入库，网页只显示掩码 |
 
 ## 后端 API
 
@@ -182,6 +183,8 @@ GET    /api/admin/analyses
 GET    /api/admin/analyses/{id}
 GET    /api/admin/feedback
 PUT    /api/admin/feedback/{id}/status
+GET    /api/admin/ai-config
+PUT    /api/admin/ai-config
 ```
 
 客户端接口：
@@ -207,7 +210,14 @@ POST   /api/client/ai/chat          需要客户端 token，AI 文本/图片/文
 
 AI 调用统一由后端代理，客户端不保存 API Key。
 
-启动后端前设置环境变量：
+推荐流程：
+
+1. 启动后端并登录管理端。
+2. 进入“AI 设置”。
+3. 填写 DeepSeek API Key，保存。
+4. Key 会使用服务端密钥加密后存入 `system_config`，网页端只显示掩码。
+
+首次启动也可以用环境变量兜底：
 
 ```bash
 export DEEPSEEK_API_KEY="你的 DeepSeek key"
@@ -215,7 +225,7 @@ cd backend
 ./mvnw spring-boot:run
 ```
 
-后端模型配置在 `backend/src/main/resources/application.yml`：
+后端模型配置在 `backend/src/main/resources/application.yml`，也可以在管理端修改：
 
 ```yaml
 ai:
@@ -226,11 +236,13 @@ ai:
   vision-model: deepseek-flash
 ```
 
+- 数据库中存在加密 Key 时优先使用数据库 Key；否则使用 `DEEPSEEK_API_KEY`。
 - TXT/粘贴/标准合同：文本模型 `deepseek-chat`。
 - 图片合同：视觉模型 `deepseek-flash`，通过 `image_url` 发送。
 - PDF/Word：先上传 Files API，再用 `file_id` 引用解析。
 - `USE_MOCK = true` 时客户端直接使用内置分析结果，不调用后端 AI。
 - 真实接口失败、超时或返回 JSON 不合法时自动回退到本地分析结果。
+- 生产环境应设置 `CONFIG_SECRET`，否则使用 JWT secret 作为加密密钥。
 - **不要把真实 key 提交到 GitHub**。
 
 ## 5–7 分钟客户端演示
@@ -248,7 +260,7 @@ ai:
 ## 当前限制
 
 - 客户端账号、资料和分析历史已经走后端；合同模板/法条仍使用客户端内置数据。
-- AI 分析由后端代理；后端必须配置 `DEEPSEEK_API_KEY`，否则客户端回退到本地分析。
+- AI 分析由后端代理；需要在管理端“AI 设置”保存 Key，或设置 `DEEPSEEK_API_KEY` 兜底，否则客户端回退到本地分析。
 - 合同导入支持 TXT、文本粘贴、PDF、Word、JPG、PNG；图片和多页 PDF 的解析质量依赖模型。
 - 报告导出为文本/Markdown，不是 PDF。
 - 客户端底部导航为“首页 / 历史 / 我的”，登录、注册和个人信息在“我的”中。

@@ -6,6 +6,7 @@ import {
   DataAnalysis,
   Document,
   Reading,
+  Setting,
   SwitchButton,
   User,
   Warning,
@@ -67,6 +68,10 @@ function logout() {
         <el-menu-item index="/analyses">
           <el-icon><ChatDotRound /></el-icon>
           <span>分析与反馈</span>
+        </el-menu-item>
+        <el-menu-item index="/ai-settings">
+          <el-icon><Setting /></el-icon>
+          <span>AI 设置</span>
         </el-menu-item>
       </el-menu>
 

@@ -71,3 +71,9 @@ CREATE TABLE IF NOT EXISTS feedback (
     status INT DEFAULT 0,
     created_at DATETIME
 );
+
+CREATE TABLE IF NOT EXISTS system_config (
+    config_key VARCHAR(64) PRIMARY KEY,
+    config_value TEXT,
+    updated_at DATETIME
+);

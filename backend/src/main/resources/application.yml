@@ -21,6 +21,9 @@ jwt:
   secret: contract-radar-demo-secret-2026
   expire-hours: 24
 
+app:
+  config-secret: ${CONFIG_SECRET:}
+
 ai:
   base-url: https://api.deepseek.com/v1
   files-url: https://api.deepseek.com/files

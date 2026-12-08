@@ -7,6 +7,7 @@ import Templates from '../views/Templates.vue'
 import RiskRules from '../views/RiskRules.vue'
 import Laws from '../views/Laws.vue'
 import Analyses from '../views/Analyses.vue'
+import AiSettings from '../views/AiSettings.vue'
 
 const routes = [
   { path: '/login', component: Login, meta: { title: '登录' } },
@@ -21,6 +22,7 @@ const routes = [
       { path: 'risk-rules', component: RiskRules, meta: { title: '风险规则' } },
       { path: 'laws', component: Laws, meta: { title: '法条库' } },
       { path: 'analyses', component: Analyses, meta: { title: '分析与反馈' } },
+      { path: 'ai-settings', component: AiSettings, meta: { title: 'AI 设置' } },
     ],
   },
 ]

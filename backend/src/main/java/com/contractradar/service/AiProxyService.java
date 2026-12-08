@@ -5,7 +5,6 @@ import com.contractradar.dto.AiChatMessage;
 import com.contractradar.dto.AiChatRequest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -27,24 +26,11 @@ public class AiProxyService {
 
     private final ObjectMapper objectMapper;
     private final RestClient restClient;
+    private final AiConfigService aiConfigService;
 
-    @Value("${ai.base-url:https://api.deepseek.com/v1}")
-    private String baseUrl;
-
-    @Value("${ai.files-url:https://api.deepseek.com/files}")
-    private String filesUrl;
-
-    @Value("${ai.api-key:}")
-    private String apiKey;
-
-    @Value("${ai.model:deepseek-chat}")
-    private String textModel;
-
-    @Value("${ai.vision-model:deepseek-flash}")
-    private String visionModel;
-
-    public AiProxyService(ObjectMapper objectMapper) {
+    public AiProxyService(ObjectMapper objectMapper, AiConfigService aiConfigService) {
         this.objectMapper = objectMapper;
+        this.aiConfigService = aiConfigService;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(15000);
         factory.setReadTimeout(180000);
@@ -52,8 +38,9 @@ public class AiProxyService {
     }
 
     public String chat(AiChatRequest request) {
-        if (!StringUtils.hasText(apiKey)) {
-            throw new BizException("后端未配置 DeepSeek API Key，请设置 DEEPSEEK_API_KEY");
+        AiConfigService.RuntimeConfig config = aiConfigService.resolve();
+        if (!StringUtils.hasText(config.apiKey())) {
+            throw new BizException("未配置 DeepSeek API Key，请在管理端“AI 设置”中保存 Key");
         }
         if (request.messages() == null || request.messages().isEmpty()) {
             throw new BizException("AI 消息不能为空");
@@ -69,7 +56,7 @@ public class AiProxyService {
         String fileId = null;
         boolean imageAttachment = hasAttachment && isImage(attachmentMime, attachmentName);
         if (hasAttachment && !imageAttachment) {
-            fileId = uploadFile(attachmentBase64, attachmentName);
+            fileId = uploadFile(attachmentBase64, attachmentName, config);
         }
 
         int lastUserIndex = -1;
@@ -112,7 +99,7 @@ public class AiProxyService {
         }
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", hasAttachment ? visionModel : textModel);
+        body.put("model", hasAttachment ? config.visionModel() : config.textModel());
         body.put("messages", wireMessages);
         body.put("temperature", request.temperature() == null ? 0.2 : request.temperature());
         body.put("max_tokens", request.maxTokens() == null ? 4000 : request.maxTokens());
@@ -123,8 +110,8 @@ public class AiProxyService {
 
         try {
             String response = restClient.post()
-                    .uri(chatUrl())
-                    .header("Authorization", "Bearer " + apiKey)
+                    .uri(chatUrl(config.baseUrl()))
+                    .header("Authorization", "Bearer " + config.apiKey())
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
@@ -157,7 +144,7 @@ public class AiProxyService {
         }
     }
 
-    private String uploadFile(String base64, String fileName) {
+    private String uploadFile(String base64, String fileName, AiConfigService.RuntimeConfig config) {
         byte[] bytes;
         try {
             bytes = Base64.getDecoder().decode(base64);
@@ -176,8 +163,8 @@ public class AiProxyService {
 
         try {
             String response = restClient.post()
-                    .uri(filesUrl)
-                    .header("Authorization", "Bearer " + apiKey)
+                    .uri(config.filesUrl())
+                    .header("Authorization", "Bearer " + config.apiKey())
                     .contentType(MediaType.MULTIPART_FORM_DATA)
                     .body(form)
                     .retrieve()
@@ -206,7 +193,7 @@ public class AiProxyService {
                 || lower.endsWith(".webp") || lower.endsWith(".gif") || lower.endsWith(".bmp");
     }
 
-    private String chatUrl() {
+    private String chatUrl(String baseUrl) {
         String url = baseUrl.trim();
         while (url.endsWith("/")) {
             url = url.substring(0, url.length() - 1);
