@@ -67,29 +67,40 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup-windows.ps1 -Install
 
 > 没有签名配置时，客户端只能编译出 unsigned HAP，不能安装到模拟器。
 
-### 2. 配置 DeepSeek API Key
+### 2. 配置 DeepSeek API Key（后端）
 
-编辑：
+AI 调用已经移到后端，客户端不保存 Key。在 Windows 终端执行：
 
-```text
-entry\src\main\ets\config\AiConfig.ets
+```cmd
+setx DEEPSEEK_API_KEY "你的 DeepSeek key"
 ```
 
-把 `API_KEY` 换成你的 DeepSeek key：
+执行后关闭并重新打开终端，让环境变量生效。可以先检查：
 
-```ts
-static readonly USE_MOCK: boolean = false;
-static readonly API_KEY: string = '你的 key';
-static readonly BASE_URL: string = 'https://api.deepseek.com/v1';
-static readonly MODEL: string = 'deepseek-chat';
+```cmd
+echo %DEEPSEEK_API_KEY%
 ```
 
-注意：
+不要把这个值截图或提交到 GitHub。
 
-- 不要把真实 key 提交到 GitHub
-- 如果只想使用本地分析，把 `USE_MOCK` 设为 `true`
-- 真实接口失败时会自动回退到本地分析
-- Logcat 过滤 `CR_AI` 可以看到请求和错误
+后端模型配置在 `backend\src\main\resources\application.yml`：
+
+```yaml
+ai:
+  base-url: https://api.deepseek.com/v1
+  files-url: https://api.deepseek.com/files
+  api-key: ${DEEPSEEK_API_KEY:}
+  model: deepseek-chat
+  vision-model: deepseek-flash
+```
+
+支持情况：
+
+- TXT/粘贴/标准合同：文本模型 `deepseek-chat`
+- 图片合同：视觉模型 `deepseek-flash`
+- PDF/Word：上传 Files API 后引用 `file_id`
+- 未设置 Key 或接口失败时，客户端回退到本地分析
+- 如果只想固定演示本地分析，把 `entry\src\main\ets\config\AiConfig.ets` 中的 `USE_MOCK` 改为 `true`
 
 ### 3. 配置客户端后端地址
 
@@ -189,7 +200,7 @@ MySQL 默认配置：
 | DevEco Studio | **手动** | 华为官网下载、登录、安装 SDK |
 | HarmonyOS 模拟器 | **手动** | Device Manager 创建 Phone 模拟器 |
 | 应用签名 | **手动** | DevEco 自动签名，需要华为账号 |
-| DeepSeek Key | **手动** | 写入 `AiConfig.ets`，不要提交 |
+| DeepSeek Key | **手动** | 设置为系统环境变量 `DEEPSEEK_API_KEY`，不要提交 |
 | 客户端接入后端 | 已完成 | 登录、资料、历史记录走后端 JWT；AI 仍直连 DeepSeek |
 | 客户端后端地址 | **按环境修改** | 模拟器用 `10.0.2.2:8080`，真机改成电脑局域网 IP |
 | 客户端模板/法条 | 未接入 | 仍使用客户端内置数据 |
@@ -201,7 +212,7 @@ MySQL 默认配置：
 3. 管理端能看到数据看板、用户、模板、规则、法条、分析反馈。
 4. 在 DevEco Studio 中打开工程，配置自动签名，启动 Phone 模拟器。
 5. 客户端底部“我的”登录，默认账号 `student01 / 123456`，也可以注册新账号。
-6. 回到首页点击“开始审查”，在导入页选择 TXT 文件、粘贴合同正文，或直接使用标准合同；完成后记录自动写入后端。
+6. 回到首页点击“开始审查”，在导入页选择 TXT/PDF/Word/图片文件、粘贴合同正文，或直接使用标准合同；完成后记录自动写入后端。
 7. 刷新管理端“分析与反馈”和“用户管理”，应能看到刚才的分析记录和新注册用户。
 
 ## 五、常见问题
@@ -243,12 +254,13 @@ setx JAVA_HOME "C:\Program Files\Eclipse Adoptium\jdk-21.x.x-hotspot"
 
 ### 客户端一直显示“本地分析”
 
-说明真实 API 没有成功，常见原因：
+说明后端 AI 调用没有成功，常见原因：
 
-- `USE_MOCK` 仍为 `true`
-- `API_KEY` 为空或无效
+- 后端启动前没有设置 `DEEPSEEK_API_KEY`
+- Key 无效或额度不足
 - DeepSeek 限流（HTTP 429）
-- 模型 ID 不对
-- 模拟器网络不可用
+- 后端无法访问 `api.deepseek.com`
+- 图片/PDF 超过解析限制
+- `USE_MOCK` 仍为 `true`
 
-Logcat 过滤 `CR_AI` 可以看到 `analyze failed` 的具体原因。
+Logcat 过滤 `CR_AI` 可以看到客户端请求情况，后端日志会显示具体 AI 错误。

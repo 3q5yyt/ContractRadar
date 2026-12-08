@@ -23,8 +23,10 @@ jwt:
 
 ai:
   base-url: https://api.deepseek.com/v1
+  files-url: https://api.deepseek.com/files
   api-key: ${DEEPSEEK_API_KEY:}
   model: deepseek-chat
+  vision-model: deepseek-flash
 
 logging:
   level:

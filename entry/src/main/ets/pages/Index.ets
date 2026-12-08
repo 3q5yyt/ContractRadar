@@ -198,6 +198,9 @@ struct Index {
   @State authLoading: boolean = false;
   @State importText: string = '';
   @State importing: boolean = false;
+  @State attachmentBase64: string = '';
+  @State attachmentName: string = '';
+  @State attachmentMime: string = '';
   private timerId: number = -1;
   private diffScroller: Scroller = new Scroller();
 
@@ -438,6 +441,29 @@ struct Index {
     this.screen = AppScreen.ImportContract;
   }
 
+  getFileMime(fileName: string): string {
+    const lower: string = fileName.toLowerCase();
+    if (lower.endsWith('.pdf')) {
+      return 'application/pdf';
+    }
+    if (lower.endsWith('.docx')) {
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    }
+    if (lower.endsWith('.doc')) {
+      return 'application/msword';
+    }
+    if (lower.endsWith('.png')) {
+      return 'image/png';
+    }
+    if (lower.endsWith('.webp')) {
+      return 'image/webp';
+    }
+    if (lower.endsWith('.gif')) {
+      return 'image/gif';
+    }
+    return 'image/jpeg';
+  }
+
   async pickContractFile(): Promise<void> {
     if (this.importing) {
       return;
@@ -448,22 +474,37 @@ struct Index {
       const documentPicker = new picker.DocumentViewPicker(context);
       const options = new picker.DocumentSelectOptions();
       options.maxSelectNumber = 1;
-      options.fileSuffixFilters = ['.txt'];
+      options.fileSuffixFilters = ['.txt', '.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png', '.webp'];
       const uris: string[] = await documentPicker.select(options);
       if (uris.length === 0) {
         return;
       }
+      const lastSlash: number = uris[0].lastIndexOf('/');
+      const fileName: string = decodeURIComponent(lastSlash >= 0 ? uris[0].substring(lastSlash + 1) : uris[0]);
+      const lower: string = fileName.toLowerCase();
       const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
       try {
         const stat: fileIo.Stat = fileIo.statSync(file.fd);
-        if (stat.size <= 0 || stat.size > 1024 * 1024) {
-          throw new Error('文件大小需在 1MB 以内');
+        const limit: number = lower.endsWith('.txt') ? 1024 * 1024 : 25 * 1024 * 1024;
+        if (stat.size <= 0 || stat.size > limit) {
+          throw new Error('文件大小超出限制');
         }
         const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
         fileIo.readSync(file.fd, buffer);
-        const decoder = new util.TextDecoder('utf-8');
-        this.importText = decoder.decodeToString(new Uint8Array(buffer));
-        promptAction.showToast({ message: '文件读取成功，请确认后开始审查' });
+        if (lower.endsWith('.txt')) {
+          const decoder = new util.TextDecoder('utf-8');
+          this.importText = decoder.decodeToString(new Uint8Array(buffer));
+          this.attachmentBase64 = '';
+          this.attachmentName = '';
+          this.attachmentMime = '';
+          promptAction.showToast({ message: '文本合同读取成功，请确认后开始审查' });
+        } else {
+          this.attachmentBase64 = new util.Base64Helper().encodeToStringSync(new Uint8Array(buffer));
+          this.attachmentName = fileName;
+          this.attachmentMime = this.getFileMime(fileName);
+          this.importText = '';
+          promptAction.showToast({ message: '合同文件已选择，可由 AI 直接解析' });
+        }
       } finally {
         fileIo.closeSync(file);
       }
@@ -475,6 +516,30 @@ struct Index {
   }
 
   importAndAnalyze(): void {
+    if (this.attachmentBase64.length > 0) {
+      const dot: number = this.attachmentName.lastIndexOf('.');
+      const name: string = dot > 0 ? this.attachmentName.substring(0, dot) : this.attachmentName;
+      this.contract = {
+        id: 'attachment_' + Date.now().toString(),
+        name: name.length > 0 ? name : '导入的合同',
+        parties: '上传文件',
+        address: this.attachmentName,
+        signedDate: '',
+        clauses: [{
+          id: 'c1',
+          title: '合同文件',
+          text: '合同内容由 AI 从上传文件中解析。',
+          explanation: '文件合同由视觉或文档模型直接读取。'
+        }]
+      };
+      this.analysis = SAMPLE_ANALYSIS;
+      this.acceptedRiskIds = [];
+      this.showAllClauses = false;
+      promptAction.showToast({ message: '开始解析合同文件' });
+      this.startAnalysis();
+      return;
+    }
+
     const text: string = this.importText.trim();
     if (text.length < 20) {
       promptAction.showToast({ message: '请粘贴或上传完整的合同文本' });
@@ -485,6 +550,9 @@ struct Index {
       promptAction.showToast({ message: '未识别到合同条款，请检查文本内容' });
       return;
     }
+    this.attachmentBase64 = '';
+    this.attachmentName = '';
+    this.attachmentMime = '';
     this.contract = imported;
     this.analysis = SAMPLE_ANALYSIS;
     this.acceptedRiskIds = [];
@@ -498,6 +566,10 @@ struct Index {
     this.analysis = SAMPLE_ANALYSIS;
     this.acceptedRiskIds = [];
     this.showAllClauses = false;
+    this.importText = '';
+    this.attachmentBase64 = '';
+    this.attachmentName = '';
+    this.attachmentMime = '';
     this.startAnalysis();
   }
 
@@ -511,7 +583,12 @@ struct Index {
     this.analyzing = true;
     this.screen = AppScreen.Analysis;
     this.startTimer();
-    AiService.analyze(this.contract).then((result: AnalysisResult) => {
+    const context = getContext(this) as common.UIAbilityContext;
+    const task: Promise<AnalysisResult> = this.attachmentBase64.length > 0
+      ? AiService.analyzeFile(this.contract, context, this.attachmentBase64,
+        this.attachmentName, this.attachmentMime)
+      : AiService.analyze(this.contract, context);
+    task.then((result: AnalysisResult) => {
       this.stopTimer();
       this.analysis = result;
       this.analyzing = false;
@@ -1035,7 +1112,9 @@ struct Index {
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .margin({ top: 3 })
               Row() {
-                Text(this.contract.clauses.length.toString() + ' 条条款')
+                Text(this.attachmentBase64.length > 0
+                  ? 'AI 文件解析'
+                  : this.contract.clauses.length.toString() + ' 条条款')
                   .fontSize(10)
                   .fontColor(COLOR_SECONDARY)
                 Text('·')
@@ -1162,7 +1241,7 @@ struct Index {
                 .fontSize(21)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(COLOR_TEXT)
-              Text('支持选择 TXT 文件，或直接粘贴合同正文。')
+              Text('支持 TXT、PDF、Word、JPG、PNG，也可以直接粘贴文本。')
                 .fontSize(11)
                 .fontColor(COLOR_SECONDARY)
                 .lineHeight(17)
@@ -1185,8 +1264,8 @@ struct Index {
           Column() {
             Row() {
               Stack() {
-                Text('TXT')
-                  .fontSize(10)
+                Text('FILE')
+                  .fontSize(9)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(COLOR_NAVY)
               }
@@ -1199,7 +1278,7 @@ struct Index {
                   .fontSize(15)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(COLOR_TEXT)
-                Text('选择本机里的 TXT 合同文本')
+                Text('TXT / PDF / Word / 图片合同')
                   .fontSize(10)
                   .fontColor(COLOR_SECONDARY)
                   .margin({ top: 4 })
@@ -1209,7 +1288,7 @@ struct Index {
               .margin({ left: 11 })
             }
             .width('100%')
-            Button(this.importing ? '读取中...' : '选择 TXT 文件')
+            Button(this.importing ? '读取中...' : '选择合同文件')
               .width('100%')
               .height(44)
               .fontSize(13)
@@ -1219,6 +1298,31 @@ struct Index {
               .margin({ top: 14 })
               .enabled(!this.importing)
               .onClick(() => this.pickContractFile())
+
+            if (this.attachmentName.length > 0) {
+              Row() {
+                Text('已选择：' + this.attachmentName)
+                  .fontSize(10)
+                  .fontColor(COLOR_GREEN)
+                  .layoutWeight(1)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text('移除')
+                  .fontSize(10)
+                  .fontColor(COLOR_RED)
+                  .margin({ left: 8 })
+                  .onClick(() => {
+                    this.attachmentBase64 = '';
+                    this.attachmentName = '';
+                    this.attachmentMime = '';
+                  })
+              }
+              .width('100%')
+              .backgroundColor(COLOR_GREEN_BG)
+              .padding({ left: 10, right: 10, top: 7, bottom: 7 })
+              .borderRadius(10)
+              .margin({ top: 10 })
+            }
           }
           .width('100%')
           .backgroundColor(COLOR_CARD)
@@ -1233,7 +1337,7 @@ struct Index {
               .fontSize(15)
               .fontWeight(FontWeight.Medium)
               .fontColor(COLOR_TEXT)
-            Text('没有文件时，可以直接把合同文本复制进来。')
+            Text('选择文件后优先解析文件；TXT 文件会直接读取为文本。')
               .fontSize(10)
               .fontColor(COLOR_SECONDARY)
               .margin({ top: 4 })
@@ -1261,7 +1365,7 @@ struct Index {
             .width('100%')
             .margin({ top: 8 })
 
-            Button('导入并开始审查')
+            Button(this.attachmentBase64.length > 0 ? '解析文件并开始审查' : '导入并开始审查')
               .width('100%')
               .height(46)
               .fontSize(14)
@@ -1292,7 +1396,7 @@ struct Index {
             .margin({ top: 14 })
             .onClick(() => this.useSampleAndAnalyze())
 
-          Text('PDF、Word 合同请先转为文本；图片合同暂不支持识别。')
+          Text('图片合同由视觉模型读取；PDF/Word 由文档模型解析。')
             .fontSize(10)
             .fontColor(COLOR_MUTED)
             .lineHeight(16)
@@ -1531,7 +1635,9 @@ struct Index {
       }
       .alignItems(VerticalAlign.Bottom)
 
-      Text('正在分析 ' + this.contract.clauses.length.toString() + ' 条条款')
+      Text(this.attachmentBase64.length > 0
+        ? '正在解析合同文件'
+        : '正在分析 ' + this.contract.clauses.length.toString() + ' 条条款')
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
         .fontColor(COLOR_TEXT)
@@ -1711,23 +1817,25 @@ struct Index {
               this.RiskCard(risk)
             }, (risk: RiskItem) => risk.id)
 
-            Button(this.showAllClauses ? '收起全部条款' : '查看全部 ' + this.contract.clauses.length.toString() + ' 条条款')
-              .width('100%')
-              .height(42)
-              .fontSize(13)
-              .fontColor(COLOR_NAVY)
-              .backgroundColor(COLOR_CARD)
-              .border({ width: 1, color: COLOR_BORDER })
-              .borderRadius(21)
-              .margin({ top: 14 })
-              .onClick(() => {
-                this.showAllClauses = !this.showAllClauses;
-              })
+            if (this.attachmentBase64.length === 0) {
+              Button(this.showAllClauses ? '收起全部条款' : '查看全部 ' + this.contract.clauses.length.toString() + ' 条条款')
+                .width('100%')
+                .height(42)
+                .fontSize(13)
+                .fontColor(COLOR_NAVY)
+                .backgroundColor(COLOR_CARD)
+                .border({ width: 1, color: COLOR_BORDER })
+                .borderRadius(21)
+                .margin({ top: 14 })
+                .onClick(() => {
+                  this.showAllClauses = !this.showAllClauses;
+                })
 
-            if (this.showAllClauses) {
-              ForEach(this.contract.clauses, (clause: Clause) => {
-                this.ClauseCard(clause)
-              }, (clause: Clause) => clause.id)
+              if (this.showAllClauses) {
+                ForEach(this.contract.clauses, (clause: Clause) => {
+                  this.ClauseCard(clause)
+                }, (clause: Clause) => clause.id)
+              }
             }
 
             Row() {

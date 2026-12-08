@@ -6,7 +6,7 @@
 - **Spring Boot 后端**：管理员登录、用户管理、合同模板、风险规则、法条库、分析记录与反馈、统计看板，以及客户端认证、资料、历史、模板和法条接口。
 - **Vue 3 管理端**：登录、数据看板、五类管理页面。
 
-客户端使用内置标准合同，支持 DeepSeek 真实 AI 分析和本地分析降级，适合在 DevEco Studio 模拟器上完成 5–7 分钟演示。
+客户端支持内置标准合同、TXT/文本粘贴、PDF/Word 和合同图片导入；AI 分析由后端代理 DeepSeek，客户端不保存 API Key，适合在 DevEco Studio 模拟器上完成 5–7 分钟演示。
 
 界面采用暖白、深墨绿和金色点缀的卡片式设计，参考贝壳找房、支付宝等应用的首页信息层级，首页插画、登录插画、合同缩略图、头像和底部导航图标均为项目原创资源。
 
@@ -20,7 +20,7 @@ ContractRadar/
 ├── entry/src/main/                   鸿蒙客户端
 │   └── ets/
 │       ├── common/Theme.ets          颜色、风险等级、评分色
-│       ├── config/AiConfig.ets       AI API 配置
+│       ├── config/AiConfig.ets       本地分析降级开关
 │       ├── config/BackendConfig.ets  后端地址配置
 │       ├── data/SampleData.ets       标准合同、风险点、法条库
 │       ├── model/Models.ets          数据模型
@@ -42,6 +42,7 @@ ContractRadar/
 │   │   ├── controller/               管理员接口与客户端接口
 │   │   ├── entity/                   实体
 │   │   ├── mapper/                   MyBatis-Plus Mapper
+│   │   ├── service/AiProxyService    文本/视觉/文档 AI 代理
 │   │   └── service/DataInitializer   种子数据
 │   └── src/main/resources/
 │       ├── application.yml           H2 默认，MySQL profile
@@ -66,6 +67,7 @@ ContractRadar/
 ```bash
 cd backend
 export JAVA_HOME="/Applications/DevEco-Studio.app/Contents/jbr/Contents/Home"
+export DEEPSEEK_API_KEY="你的 DeepSeek key"
 ./mvnw spring-boot:run
 ```
 
@@ -196,31 +198,44 @@ GET    /api/client/analyses/{id}   需要客户端 token，仅返回当前用户
 POST   /api/client/analyses        需要客户端 token，保存分析记录
 DELETE /api/client/analyses        需要客户端 token，清空当前用户记录
 POST   /api/client/feedback        需要客户端 token
+POST   /api/client/ai/chat          需要客户端 token，AI 文本/图片/文档代理
 ```
 
 客户端 token 通过 `Authorization: Bearer <token>` 传递，账号和历史记录按用户隔离。
 
 ## AI 配置
 
-客户端 AI 配置在 `entry/src/main/ets/config/AiConfig.ets`：
+AI 调用统一由后端代理，客户端不保存 API Key。
 
-```ts
-export class AiConfig {
-  static readonly USE_MOCK: boolean = false;
-  static readonly API_KEY: string = '你的 DeepSeek key';
-  static readonly BASE_URL: string = 'https://api.deepseek.com/v1';
-  static readonly MODEL: string = 'deepseek-chat';
-}
+启动后端前设置环境变量：
+
+```bash
+export DEEPSEEK_API_KEY="你的 DeepSeek key"
+cd backend
+./mvnw spring-boot:run
 ```
 
-- `USE_MOCK = true` 或 key 为空时使用内置分析结果。
-- 真实 API 失败、超时或返回 JSON 不合法时自动回退到本地分析结果。
-- 分析页会显示“AI 分析”或“本地分析”，Logcat 过滤 `CR_AI` 可看请求与错误。
-- **不要把真实 key 提交到 GitHub**。本地配置好后直接 Run 即可。
+后端模型配置在 `backend/src/main/resources/application.yml`：
+
+```yaml
+ai:
+  base-url: https://api.deepseek.com/v1
+  files-url: https://api.deepseek.com/files
+  api-key: ${DEEPSEEK_API_KEY:}
+  model: deepseek-chat
+  vision-model: deepseek-flash
+```
+
+- TXT/粘贴/标准合同：文本模型 `deepseek-chat`。
+- 图片合同：视觉模型 `deepseek-flash`，通过 `image_url` 发送。
+- PDF/Word：先上传 Files API，再用 `file_id` 引用解析。
+- `USE_MOCK = true` 时客户端直接使用内置分析结果，不调用后端 AI。
+- 真实接口失败、超时或返回 JSON 不合法时自动回退到本地分析结果。
+- **不要把真实 key 提交到 GitHub**。
 
 ## 5–7 分钟客户端演示
 
-1. **0:00–0:40 登录并导入合同**：在“我的”登录 `student01 / 123456`，回到首页点击“开始审查”，进入导入页；演示粘贴文本或选择 TXT 文件，也可以直接使用标准合同。
+1. **0:00–0:40 登录并导入合同**：在“我的”登录 `student01 / 123456`，回到首页点击“开始审查”，进入导入页；可演示 TXT/粘贴、PDF/Word、合同图片，也可以直接使用标准合同。
 2. **0:30–2:00 合同分析**：风险分、风险分布、风险条款；点开“提前退租押金不退”。
 3. **2:00–2:30 条款解释**：返回分析页，展开条款，点一条无风险条款展示解释。
 4. **2:30–3:40 建议修订版 + 对比**：接受 3–4 条建议，生成对比，展示差异和风险分下降。
@@ -233,8 +248,8 @@ export class AiConfig {
 ## 当前限制
 
 - 客户端账号、资料和分析历史已经走后端；合同模板/法条仍使用客户端内置数据。
-- AI 分析仍由客户端直接调用 DeepSeek，Key 配置在 `AiConfig.ets`，后续可改为后端代理以隐藏 Key。
-- 合同导入支持 TXT 文件和文本粘贴；PDF/Word 需先转为文本，尚未实现图片 OCR。
+- AI 分析由后端代理；后端必须配置 `DEEPSEEK_API_KEY`，否则客户端回退到本地分析。
+- 合同导入支持 TXT、文本粘贴、PDF、Word、JPG、PNG；图片和多页 PDF 的解析质量依赖模型。
 - 报告导出为文本/Markdown，不是 PDF。
 - 客户端底部导航为“首页 / 历史 / 我的”，登录、注册和个人信息在“我的”中。
 - 法条库是内置的小型集合，不是完整法律数据库。
@@ -242,9 +257,7 @@ export class AiConfig {
 
 ## 后续可做
 
-- 把 AI 调用和 API Key 移到后端，客户端只访问 `/api/client/*`。
 - 合同模板、法条库改为从后端加载。
 - 增加劳动合同、装修合同模板。
 - 报告导出 PDF / 长图。
-- 接入真实文件解析（PDF / 图片 OCR）。
 - 用真实用户测试校准风险分类和话术。

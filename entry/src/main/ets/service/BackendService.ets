@@ -30,6 +30,15 @@ export interface BackendAnalysisRecord {
   createdAt: string;
 }
 
+export interface AiChatMessage {
+  role: string;
+  content: string;
+}
+
+interface AiChatResponse {
+  content: string;
+}
+
 export class BackendService {
   static async login(username: string, password: string): Promise<ClientSessionData> {
     const body: string = JSON.stringify({ username: username, password: password });
@@ -112,8 +121,27 @@ export class BackendService {
     await BackendService.request('/api/client/analyses', http.RequestMethod.DELETE, token, '');
   }
 
+  static async aiChat(token: string, messages: AiChatMessage[], attachmentBase64: string,
+                      attachmentName: string, attachmentMime: string): Promise<string> {
+    const body: string = JSON.stringify({
+      messages: messages,
+      temperature: 0.2,
+      maxTokens: 4000,
+      attachmentBase64: attachmentBase64,
+      attachmentName: attachmentName,
+      attachmentMime: attachmentMime
+    });
+    const text: string = await BackendService.request('/api/client/ai/chat',
+      http.RequestMethod.POST, token, body, 180000);
+    const envelope: ApiEnvelope<AiChatResponse> = JSON.parse(text) as ApiEnvelope<AiChatResponse>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data.content;
+  }
+
   private static async request(path: string, method: http.RequestMethod,
-                               token: string, body: string): Promise<string> {
+                               token: string, body: string, readTimeout: number = 15000): Promise<string> {
     const httpRequest = http.createHttp();
     try {
       const header: Record<string, string> = {
@@ -126,8 +154,8 @@ export class BackendService {
         method: method,
         header: header,
         expectDataType: http.HttpDataType.STRING,
-        connectTimeout: 8000,
-        readTimeout: 15000
+        connectTimeout: 15000,
+        readTimeout: readTimeout
       };
       if (body.length > 0) {
         options.extraData = body;
