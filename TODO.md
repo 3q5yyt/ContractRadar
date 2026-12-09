@@ -41,6 +41,8 @@
 - [x] 打开历史记录时恢复合同正文、分析结果、已接受建议和当前记录 ID。
 - [x] 从历史记录继续查看完整条款、条款解释、合同对比、复审和导出修订版合同 PDF。
 - [x] 旧记录没有合同 JSON 时，按风险条款还原可用的最小合同上下文。
+- [x] 修复旧记录的 `contractJson`、`acceptedRiskIds` 为 `null` 时打开历史记录闪退的问题。
+- [x] 客户端历史过滤初始化空记录和旧版 `mock` 模拟分析记录，避免展示假数据。
 
 ### 3. 客户端意见反馈
 
@@ -177,4 +179,15 @@
 - 接受全部 8 条修改后，accepted_risk_ids 和 revised_contract_json 写入后端。
 - 强制退出并重启应用后，从历史记录打开仍显示安全估算 93、已接受修改和 16 条完整条款。
 - 从历史记录进入合同对比正常，导出修订版合同 PDF 正常打开保存选择器。
+```
+
+```text
+日期：2026-12-09
+功能：修复旧历史记录点击闪退与模拟数据展示
+提交：本次提交（见 Git 记录）
+验收结果：
+- 崩溃日志定位到 restoreHistoryContract 对 null 的 contractJson 调用 length。
+- 已对 contractJson、revisedContractJson、acceptedRiskIds 和 resultJson 做 null 兼容。
+- 点击旧记录（2026-12-08 19:07，未保存合同正文）不再闪退，按风险条款还原合同。
+- 初始化空结果与 source=mock 的旧模拟记录不再出现在客户端历史列表。
 ```

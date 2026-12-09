@@ -854,7 +854,9 @@ struct Index {
   openHistory(record: HistoryRecord): void {
     let parsed: AnalysisResult;
     try {
-      parsed = JSON.parse(record.resultJson) as AnalysisResult;
+      const stored: AnalysisResult = JSON.parse(record.resultJson) as AnalysisResult;
+      parsed = stored !== null && stored.risks !== undefined && stored.risks !== null
+        ? stored : this.buildHistoryAnalysis(record);
     } catch (error) {
       parsed = this.buildHistoryAnalysis(record);
     }
@@ -868,10 +870,11 @@ struct Index {
   }
 
   restoreHistoryContract(record: HistoryRecord, analysis: AnalysisResult): Contract {
-    if (record.contractJson !== undefined && record.contractJson.length > 0) {
+    if (record.contractJson !== undefined && record.contractJson !== null && record.contractJson.length > 0) {
       try {
         const saved: Contract = JSON.parse(record.contractJson) as Contract;
-        if (saved.clauses !== undefined && saved.clauses.length > 0) {
+        if (saved !== null && saved.clauses !== undefined && saved.clauses !== null &&
+          saved.clauses.length > 0) {
           return saved;
         }
       } catch (error) {
@@ -912,7 +915,7 @@ struct Index {
   }
 
   parseAcceptedRiskIds(value: string): string[] {
-    if (value === undefined || value.length === 0) {
+    if (value === undefined || value === null || value.length === 0) {
       return [];
     }
     try {

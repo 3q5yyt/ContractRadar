@@ -26,9 +26,11 @@ function toHistoryRecord(record: BackendAnalysisRecord): HistoryRecord {
     source: record.source,
     summary: record.summary,
     resultJson: record.resultJson,
-    contractJson: record.contractJson !== undefined ? record.contractJson : '',
-    revisedContractJson: record.revisedContractJson !== undefined ? record.revisedContractJson : '',
-    acceptedRiskIds: record.acceptedRiskIds !== undefined ? record.acceptedRiskIds : ''
+    contractJson: record.contractJson !== undefined && record.contractJson !== null ? record.contractJson : '',
+    revisedContractJson: record.revisedContractJson !== undefined && record.revisedContractJson !== null
+      ? record.revisedContractJson : '',
+    acceptedRiskIds: record.acceptedRiskIds !== undefined && record.acceptedRiskIds !== null
+      ? record.acceptedRiskIds : ''
   };
 }
 
@@ -41,8 +43,12 @@ export class HistoryService {
     const records: BackendAnalysisRecord[] = await BackendService.listAnalyses(token);
     const result: HistoryRecord[] = [];
     for (const record of records) {
-      // 初始化数据没有保存完整风险明细，不在客户端历史中展示，避免打开后内容与分数不一致。
-      if (record.resultJson === undefined || record.resultJson.length === 0 || record.resultJson === '{}') {
+      // 初始化数据和旧版模拟分析没有完整真实结果，不在客户端历史中展示。
+      if (record.resultJson === undefined || record.resultJson === null ||
+        record.resultJson.length === 0 || record.resultJson === '{}') {
+        continue;
+      }
+      if (record.source === 'mock') {
         continue;
       }
       result.push(toHistoryRecord(record));
