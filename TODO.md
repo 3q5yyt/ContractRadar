@@ -79,13 +79,13 @@
 
 ### 6. Windows 环境实机验证
 
-- 在 Windows 电脑运行 `setup-windows.ps1`。
-- 验证 Git、JDK 21、Node、Maven Wrapper。
-- 验证后端 H2 模式。
-- 验证 MySQL 8.0 profile。
-- 验证管理端 `npm run dev`。
-- 验证 DevEco 模拟器访问 `10.0.2.2:8080`。
-- 验证签名、安装 HAP、登录、PDF 导出。
+- [x] MySQL 8.0 profile：2026-12-09 已用 Docker MySQL 8.0.46 验证（建表、种子数据、登录、上下文、历史保存、进度更新、PDF 导出）。
+- [ ] 在 Windows 电脑运行 `setup-windows.ps1`。
+- [ ] 验证 Git、JDK 21、Node、Maven Wrapper。
+- [ ] 验证后端 H2 模式。
+- [ ] 验证管理端 `npm run dev`。
+- [ ] 验证 DevEco 模拟器访问 `10.0.2.2:8080`。
+- [ ] 验证签名、安装 HAP、登录、PDF 导出。
 
 ### 7. 自动化测试
 
@@ -127,6 +127,7 @@
 
 - 管理员默认密码 `123456`，不提供修改入口，仅用于毕业设计演示。
 - `JWT_SECRET` 同时用于 JWT 签名和 AI Key 加密；部署时通过环境变量覆盖默认演示值。
+- [x] 客户端已移除未使用的 DeepSeek Key 配置，AI 请求统一走后端代理。
 - 不提交签名文件、API Key 和本地数据库。
 - 可选：HTTPS、登录失败限制、接口限流、操作审计。
 - 定期备份 H2/MySQL 数据。
@@ -232,4 +233,19 @@
 - 删除独立 CONFIG_SECRET 配置，AI Key 加密统一由 JWT_SECRET 派生。
 - application.yml 支持通过 JWT_SECRET 环境变量覆盖演示默认值。
 - README、WINDOWS.md、setup-windows.ps1 和管理端安全提示已同步。
+```
+
+```text
+日期：2026-12-09
+功能：Docker MySQL 验证与客户端残留 Key 清理
+提交：本次提交（见 Git 记录）
+验收结果：
+- Docker 启动 MySQL 8.0.46，backend 使用 mysql profile 正常启动。
+- 自动建表成功：admin_user、app_user、analysis_record、contract_template、risk_rule、law_article、feedback、system_config。
+- 种子数据正常：管理员 1、普通用户 3、分析记录 4。
+- 管理端 admin/123456 登录成功，客户端 student01/123456 登录成功。
+- 分析上下文返回模板 2、规则 6、法条 6。
+- 历史记录保存、accepted_risk_ids/revised_contract_json 更新、5 页 PDF 导出均成功。
+- 测试记录已删除，MySQL 容器已停止，数据卷保留。
+- 客户端 AiConfig.ets 已删除未使用的 API_KEY/BASE_URL/MODEL，只保留 USE_MOCK。
 ```

@@ -1,19 +1,10 @@
 /**
- * AI 接口配置。
+ * 客户端演示开关。
  *
- * 使用 DeepSeek 官方 API：
- * 1. 在 API_KEY 填入你的 DeepSeek key；
- * 2. 保持 USE_MOCK = false；
- * 3. 如需使用内置示例分析，把 USE_MOCK 改成 true。
- *
- * BASE_URL 使用 DeepSeek OpenAI 兼容地址，模型使用 deepseek-chat。
- *
- * 注意：把 key 放在客户端只适合课程/毕设演示。
- * 如果后续要上架，应该改走自己的后端代理，客户端不保存 key。
+ * 真实 AI 请求统一由后端代理，客户端不再保存 DeepSeek API Key。
+ * USE_MOCK = true 时使用内置示例分析，便于完全离线演示；
+ * USE_MOCK = false 时由后端读取管理端保存的 Key 或 DEEPSEEK_API_KEY。
  */
 export class AiConfig {
   static readonly USE_MOCK: boolean = false;
-  static readonly API_KEY: string = '';
-  static readonly BASE_URL: string = 'https://api.deepseek.com/v1';
-  static readonly MODEL: string = 'deepseek-chat';
 }

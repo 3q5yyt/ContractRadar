@@ -174,6 +174,14 @@ MySQL 默认配置：
 
 如果本机已经安装 MySQL 8.0，也可以直接改 `backend/src/main/resources/application.yml` 中 `mysql` profile 的连接信息。
 
+如果 Docker Hub 拉取 `mysql:8.0` 超时，可使用 AWS 公共镜像源：
+
+```cmd
+docker pull public.ecr.aws/docker/library/mysql:8.0
+docker tag public.ecr.aws/docker/library/mysql:8.0 mysql:8.0
+docker compose up -d mysql
+```
+
 ### 6. Windows 防火墙
 
 第一次启动时 Windows 可能弹出防火墙提示：
