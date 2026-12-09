@@ -65,7 +65,8 @@ enum AppScreen {
   ImportContract,
   ClauseExplain,
   History,
-  Profile
+  Profile,
+  Feedback
 }
 
 interface ReportPdfNegotiation {
@@ -271,6 +272,10 @@ struct Index {
   @State registerPhone: string = '';
   @State profileNickname: string = '';
   @State profilePhone: string = '';
+  @State feedbackType: string = '功能建议';
+  @State feedbackContent: string = '';
+  @State feedbackAnalysisId: string = '';
+  @State feedbackSubmitting: boolean = false;
   @State authLoading: boolean = false;
   @State importText: string = '';
   @State importing: boolean = false;
@@ -611,6 +616,41 @@ struct Index {
     this.screen = AppScreen.Guide;
   }
 
+  openFeedback(): void {
+    this.feedbackType = '功能建议';
+    this.feedbackContent = '';
+    this.feedbackAnalysisId = '';
+    this.loadHistory();
+    this.screen = AppScreen.Feedback;
+  }
+
+  async submitFeedback(): Promise<void> {
+    const text: string = this.feedbackContent.trim();
+    if (text.length < 10) {
+      promptAction.showToast({ message: '请至少填写 10 个字的问题描述' });
+      return;
+    }
+    this.feedbackSubmitting = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const token: string = await UserService.getToken(context);
+      if (token.length === 0) {
+        promptAction.showToast({ message: '请先登录' });
+        return;
+      }
+      await BackendService.submitFeedback(token, this.feedbackAnalysisId,
+        '[' + this.feedbackType + '] ' + text);
+      this.feedbackContent = '';
+      this.feedbackAnalysisId = '';
+      promptAction.showToast({ message: '反馈已提交，管理员会尽快查看' });
+      this.screen = AppScreen.Profile;
+    } catch (error) {
+      promptAction.showToast({ message: '提交失败：' + (error as Error).message });
+    } finally {
+      this.feedbackSubmitting = false;
+    }
+  }
+
   openImport(): void {
     if (this.contextLoading) {
       // 正在加载管理端模板时，先进入页面显示加载状态。
@@ -946,7 +986,9 @@ struct Index {
     if (this.screen === AppScreen.ClauseExplain) {
       this.stopExplainTyping();
     }
-    if (this.screen === AppScreen.Analysis || this.screen === AppScreen.History ||
+    if (this.screen === AppScreen.Feedback) {
+      this.screen = AppScreen.Profile;
+    } else if (this.screen === AppScreen.Analysis || this.screen === AppScreen.History ||
       this.screen === AppScreen.Guide || this.screen === AppScreen.ImportContract) {
       this.screen = AppScreen.Home;
     } else if (this.screen === AppScreen.Risk) {
@@ -1450,6 +1492,8 @@ struct Index {
           this.ClauseExplanationScreen()
         } else if (this.screen === AppScreen.Profile) {
           this.ProfileScreen()
+        } else if (this.screen === AppScreen.Feedback) {
+          this.FeedbackScreen()
         } else {
           this.HistoryScreen()
         }
@@ -3827,6 +3871,234 @@ struct Index {
   }
 
   @Builder
+  FeedbackScreen() {
+    Column() {
+      this.TopBar('意见反馈', true)
+      Scroll() {
+        Column() {
+          Row() {
+            Column() {
+              Text('告诉我们哪里需要改进')
+                .fontSize(21)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(COLOR_TEXT)
+              Text('反馈会提交到管理端，可关联最近一次审查记录。')
+                .fontSize(11)
+                .fontColor(COLOR_SECONDARY)
+                .lineHeight(17)
+                .margin({ top: 6 })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            Image($r('app.media.ic_help'))
+              .width(58)
+              .height(58)
+              .objectFit(ImageFit.Contain)
+          }
+          .width('100%')
+          .backgroundColor(COLOR_CARD)
+          .padding(18)
+          .borderRadius(22)
+          .alignItems(VerticalAlign.Center)
+          .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
+
+          Column() {
+            Text('问题类型')
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(COLOR_TEXT)
+            Row() {
+              this.FeedbackTypeChip('功能建议')
+              this.FeedbackTypeChip('使用问题')
+            }
+            .width('100%')
+            .margin({ top: 10 })
+            Row() {
+              this.FeedbackTypeChip('风险识别')
+              this.FeedbackTypeChip('其他')
+            }
+            .width('100%')
+            .margin({ top: 8 })
+          }
+          .width('100%')
+          .backgroundColor(COLOR_CARD)
+          .padding(16)
+          .borderRadius(20)
+          .margin({ top: 12 })
+          .alignItems(HorizontalAlign.Start)
+          .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+
+          Column() {
+            Row() {
+              Text('问题描述')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(COLOR_TEXT)
+              Blank()
+              Text(this.feedbackContent.length.toString() + ' / 500')
+                .fontSize(10)
+                .fontColor(COLOR_MUTED)
+            }
+            .width('100%')
+            TextArea({
+              placeholder: '请描述你遇到的问题、期望的功能或认为不准确的分析结果……',
+              text: this.feedbackContent
+            })
+              .width('100%')
+              .height(170)
+              .fontSize(12)
+              .maxLength(500)
+              .backgroundColor('#F8F6F1')
+              .border({ width: 1, color: COLOR_BORDER })
+              .borderRadius(14)
+              .padding(12)
+              .margin({ top: 10 })
+              .onChange((value: string) => {
+                this.feedbackContent = value;
+              })
+            Text('建议至少填写 10 个字，便于定位问题。')
+              .fontSize(10)
+              .fontColor(COLOR_MUTED)
+              .margin({ top: 8 })
+          }
+          .width('100%')
+          .backgroundColor(COLOR_CARD)
+          .padding(16)
+          .borderRadius(20)
+          .margin({ top: 12 })
+          .alignItems(HorizontalAlign.Start)
+          .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+
+          Column() {
+            Row() {
+              Text('关联审查记录')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(COLOR_TEXT)
+              Text('选填')
+                .fontSize(9)
+                .fontColor(COLOR_MUTED)
+                .backgroundColor(COLOR_SOFT)
+                .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                .borderRadius(8)
+                .margin({ left: 6 })
+              Blank()
+              if (this.feedbackAnalysisId.length > 0) {
+                Text('取消关联')
+                  .fontSize(10)
+                  .fontColor(COLOR_RED)
+                  .onClick(() => {
+                    this.feedbackAnalysisId = '';
+                  })
+              }
+            }
+            .width('100%')
+
+            if (this.history.length === 0) {
+              Text('暂无可关联的审查记录，可以直接提交反馈。')
+                .fontSize(10)
+                .fontColor(COLOR_MUTED)
+                .margin({ top: 12 })
+            } else {
+              ForEach(this.history.slice(0, 3), (record: HistoryRecord) => {
+                Row() {
+                  Stack() {
+                    if (this.feedbackAnalysisId === record.id) {
+                      Text('✓')
+                        .fontSize(11)
+                        .fontColor('#FFFFFF')
+                    }
+                  }
+                  .width(20)
+                  .height(20)
+                  .borderRadius(10)
+                  .border({
+                    width: 1,
+                    color: this.feedbackAnalysisId === record.id ? COLOR_NAVY : COLOR_BORDER
+                  })
+                  .backgroundColor(this.feedbackAnalysisId === record.id ? COLOR_NAVY : '#00000000')
+                  Column() {
+                    Text(record.contractName)
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(COLOR_TEXT)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    Text(record.analyzedAt + ' · 安全分 ' + record.score.toString())
+                      .fontSize(9)
+                      .fontColor(COLOR_SECONDARY)
+                      .margin({ top: 3 })
+                  }
+                  .layoutWeight(1)
+                  .alignItems(HorizontalAlign.Start)
+                  .margin({ left: 10 })
+                }
+                .width('100%')
+                .padding(10)
+                .borderRadius(12)
+                .backgroundColor(this.feedbackAnalysisId === record.id ? COLOR_SOFT : '#00000000')
+                .margin({ top: 8 })
+                .onClick(() => {
+                  this.feedbackAnalysisId = record.id;
+                })
+              }, (record: HistoryRecord) => record.id)
+            }
+          }
+          .width('100%')
+          .backgroundColor(COLOR_CARD)
+          .padding(16)
+          .borderRadius(20)
+          .margin({ top: 12 })
+          .alignItems(HorizontalAlign.Start)
+          .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+
+          Button(this.feedbackSubmitting ? '提交中...' : '提交反馈')
+            .width('100%')
+            .height(48)
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#FFFFFF')
+            .backgroundColor(COLOR_NAVY)
+            .borderRadius(24)
+            .margin({ top: 16 })
+            .enabled(!this.feedbackSubmitting)
+            .shadow({ radius: 12, color: '#26123B36', offsetY: 5 })
+            .onClick(() => this.submitFeedback())
+
+          Text('反馈内容会用于改进审查规则和产品体验，不构成法律意见。')
+            .fontSize(10)
+            .fontColor(COLOR_MUTED)
+            .width('100%')
+            .textAlign(TextAlign.Center)
+            .margin({ top: 12 })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 10, bottom: 30 })
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .layoutWeight(1)
+  }
+
+  @Builder
+  FeedbackTypeChip(label: string) {
+    Text(label)
+      .fontSize(12)
+      .fontColor(this.feedbackType === label ? '#FFFFFF' : COLOR_SECONDARY)
+      .backgroundColor(this.feedbackType === label ? COLOR_NAVY : COLOR_SOFT)
+      .padding({ left: 14, right: 14, top: 8, bottom: 8 })
+      .borderRadius(16)
+      .margin({ right: 8 })
+      .onClick(() => {
+        this.feedbackType = label;
+      })
+  }
+
+  @Builder
   AuthCard() {
     Column() {
       Row() {
@@ -4272,6 +4544,38 @@ struct Index {
       .width('100%')
       .height(58)
       .onClick(() => this.goTab(AppScreen.History))
+
+      Divider()
+        .color(COLOR_BORDER)
+        .margin({ left: 50 })
+
+      Row() {
+        Stack() {
+          Text('✎')
+            .fontSize(18)
+            .fontColor(COLOR_BLUE)
+        }
+        .width(38)
+        .height(38)
+        .backgroundColor(COLOR_BLUE_BG)
+        .borderRadius(12)
+        Text('意见反馈')
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(COLOR_TEXT)
+          .margin({ left: 12 })
+        Blank()
+        Text('帮助改进')
+          .fontSize(10)
+          .fontColor(COLOR_MUTED)
+        Text('›')
+          .fontSize(20)
+          .fontColor(COLOR_MUTED)
+          .margin({ left: 6 })
+      }
+      .width('100%')
+      .height(58)
+      .onClick(() => this.openFeedback())
 
       Divider()
         .color(COLOR_BORDER)

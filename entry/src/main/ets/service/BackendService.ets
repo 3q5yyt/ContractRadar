@@ -89,6 +89,18 @@ export class BackendService {
     return envelope.data;
   }
 
+  static async submitFeedback(token: string, analysisId: string, content: string): Promise<void> {
+    const body: string = analysisId.length > 0
+      ? JSON.stringify({ analysisId: Number(analysisId), content: content })
+      : JSON.stringify({ content: content });
+    const text: string = await BackendService.request('/api/client/feedback',
+      http.RequestMethod.POST, token, body);
+    const envelope: ApiEnvelope<string> = JSON.parse(text) as ApiEnvelope<string>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+  }
+
   static async listAnalyses(token: string): Promise<BackendAnalysisRecord[]> {
     const text: string = await BackendService.request('/api/client/analyses', http.RequestMethod.GET, token, '');
     const envelope: ApiEnvelope<BackendAnalysisRecord[]> =
