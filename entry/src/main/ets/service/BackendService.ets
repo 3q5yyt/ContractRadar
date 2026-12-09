@@ -33,6 +33,12 @@ export interface BackendAnalysisRecord {
   createdAt: string;
 }
 
+export interface BackendAnalysisPageData {
+  records: BackendAnalysisRecord[];
+  total: number;
+  hasMore: boolean;
+}
+
 export interface AiChatMessage {
   role: string;
   content: string;
@@ -119,6 +125,28 @@ export class BackendService {
       throw new Error(envelope.message);
     }
     return envelope.data;
+  }
+
+  static async listAnalysesPage(token: string, keyword: string, days: number, page: number,
+                                size: number): Promise<BackendAnalysisPageData> {
+    const path: string = '/api/client/analyses/page?keyword=' + encodeURIComponent(keyword) +
+      '&days=' + days.toString() + '&page=' + page.toString() + '&size=' + size.toString();
+    const text: string = await BackendService.request(path, http.RequestMethod.GET, token, '');
+    const envelope: ApiEnvelope<BackendAnalysisPageData> =
+      JSON.parse(text) as ApiEnvelope<BackendAnalysisPageData>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data;
+  }
+
+  static async deleteAnalysis(token: string, id: string): Promise<void> {
+    const text: string = await BackendService.request('/api/client/analyses/' + id,
+      http.RequestMethod.DELETE, token, '');
+    const envelope: ApiEnvelope<string> = JSON.parse(text) as ApiEnvelope<string>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
   }
 
   static async getAnalysisContext(token: string): Promise<AnalysisContextData> {

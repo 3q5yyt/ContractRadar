@@ -1,9 +1,13 @@
 package com.contractradar;
 
+import com.contractradar.entity.AnalysisRecord;
+import com.contractradar.mapper.AnalysisRecordMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -16,6 +20,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class HistoryApiTest extends ApiTestSupport {
+
+    @Autowired
+    private AnalysisRecordMapper analysisRecordMapper;
 
     private Map<String, Object> analysisPayload(String contractName) {
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -138,6 +145,80 @@ class HistoryApiTest extends ApiTestSupport {
             }
         }
         Assertions.assertTrue(found);
+    }
+
+    @Test
+    void historyPageSupportsSearchAndPagination() throws Exception {
+        String token = registerAndLogin(uniqueUsername());
+        saveAnalysis(token, "分页合同A");
+        saveAnalysis(token, "分页合同B");
+        saveAnalysis(token, "分页合同C");
+
+        String firstPage = mockMvc.perform(get("/api/client/analyses/page")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(3))
+                .andExpect(jsonPath("$.data.hasMore").value(true))
+                .andReturn().getResponse().getContentAsString();
+        Assertions.assertEquals(2, objectMapper.readTree(firstPage).path("data").path("records").size());
+
+        String secondPage = mockMvc.perform(get("/api/client/analyses/page")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(3))
+                .andExpect(jsonPath("$.data.hasMore").value(false))
+                .andReturn().getResponse().getContentAsString();
+        Assertions.assertEquals(1, objectMapper.readTree(secondPage).path("data").path("records").size());
+
+        mockMvc.perform(get("/api/client/analyses/page")
+                        .param("keyword", "分页合同B")
+                        .param("page", "0")
+                        .param("size", "10")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].contractName").value("分页合同B"));
+    }
+
+    @Test
+    void historyPageSupportsDateFilterAndSingleDelete() throws Exception {
+        String token = registerAndLogin(uniqueUsername());
+        long oldId = saveAnalysis(token, "旧合同");
+        AnalysisRecord oldRecord = analysisRecordMapper.selectById(oldId);
+        oldRecord.setCreatedAt(LocalDateTime.now().minusDays(40));
+        analysisRecordMapper.updateById(oldRecord);
+
+        mockMvc.perform(get("/api/client/analyses/page")
+                        .param("days", "7")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+
+        mockMvc.perform(get("/api/client/analyses/page")
+                        .param("days", "60")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1));
+
+        String otherToken = registerAndLogin(uniqueUsername());
+        mockMvc.perform(delete("/api/client/analyses/" + oldId)
+                        .header("Authorization", bearer(otherToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("分析记录不存在"));
+
+        mockMvc.perform(delete("/api/client/analyses/" + oldId)
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/client/analyses/page")
+                        .param("days", "60")
+                        .header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
     }
 
     @Test

@@ -81,6 +81,7 @@ export interface HistoryRecord {
   contractJson: string;
   revisedContractJson: string;
   acceptedRiskIds: string;
+  acceptedCount: number;
 }
 
 export interface UserAccount {

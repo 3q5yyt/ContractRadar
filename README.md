@@ -235,11 +235,15 @@ POST   /api/client/auth/register
 POST   /api/client/auth/login
 GET    /api/client/auth/me         需要客户端 token
 PUT    /api/client/profile         需要客户端 token
+PUT    /api/client/password        需要客户端 token，修改密码
 GET    /api/client/templates       公开
 GET    /api/client/laws?keyword=   公开
 GET    /api/client/analyses        需要客户端 token，仅返回当前用户记录
+GET    /api/client/analyses/page?keyword=&days=&page=&size=  需要客户端 token，分页/搜索/日期筛选
 GET    /api/client/analyses/{id}   需要客户端 token，仅返回当前用户记录
 POST   /api/client/analyses        需要客户端 token，保存分析记录
+PUT    /api/client/analyses/{id}/progress  需要客户端 token，保存已接受建议和修订版
+DELETE /api/client/analyses/{id}   需要客户端 token，删除单条记录
 DELETE /api/client/analyses        需要客户端 token，清空当前用户记录
 POST   /api/client/feedback        需要客户端 token
 POST   /api/client/ai/chat          需要客户端 token，AI 文本/图片/文档代理

@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AnalysisResult, HistoryRecord } from '../model/Models';
-import { BackendAnalysisRecord, BackendService } from './BackendService';
+import { BackendAnalysisPageData, BackendAnalysisRecord, BackendService } from './BackendService';
 import { UserService } from './UserService';
 
 function formatTime(value: string): string {
@@ -14,7 +14,21 @@ function formatTime(value: string): string {
   return text;
 }
 
+function parseAcceptedCount(value: string): number {
+  if (value === undefined || value === null || value.length === 0) {
+    return 0;
+  }
+  try {
+    const ids: string[] = JSON.parse(value) as string[];
+    return ids.length;
+  } catch (error) {
+    return 0;
+  }
+}
+
 function toHistoryRecord(record: BackendAnalysisRecord): HistoryRecord {
+  const acceptedRiskIds: string = record.acceptedRiskIds !== undefined && record.acceptedRiskIds !== null
+    ? record.acceptedRiskIds : '';
   return {
     id: record.id.toString(),
     contractName: record.contractName,
@@ -29,31 +43,39 @@ function toHistoryRecord(record: BackendAnalysisRecord): HistoryRecord {
     contractJson: record.contractJson !== undefined && record.contractJson !== null ? record.contractJson : '',
     revisedContractJson: record.revisedContractJson !== undefined && record.revisedContractJson !== null
       ? record.revisedContractJson : '',
-    acceptedRiskIds: record.acceptedRiskIds !== undefined && record.acceptedRiskIds !== null
-      ? record.acceptedRiskIds : ''
+    acceptedRiskIds: acceptedRiskIds,
+    acceptedCount: parseAcceptedCount(acceptedRiskIds)
   };
+}
+
+export interface HistoryPage {
+  records: HistoryRecord[];
+  total: number;
+  hasMore: boolean;
 }
 
 export class HistoryService {
   static async load(context: common.UIAbilityContext): Promise<HistoryRecord[]> {
+    const page: HistoryPage = await HistoryService.loadPage(context, '', 0, 0, 50);
+    return page.records;
+  }
+
+  static async loadPage(context: common.UIAbilityContext, keyword: string, days: number,
+                        page: number, size: number): Promise<HistoryPage> {
     const token: string = await UserService.getToken(context);
     if (token.length === 0) {
-      return [];
+      return { records: [], total: 0, hasMore: false };
     }
-    const records: BackendAnalysisRecord[] = await BackendService.listAnalyses(token);
-    const result: HistoryRecord[] = [];
-    for (const record of records) {
-      // 初始化数据和旧版模拟分析没有完整真实结果，不在客户端历史中展示。
-      if (record.resultJson === undefined || record.resultJson === null ||
-        record.resultJson.length === 0 || record.resultJson === '{}') {
-        continue;
-      }
-      if (record.source === 'mock') {
-        continue;
-      }
-      result.push(toHistoryRecord(record));
+    const data: BackendAnalysisPageData = await BackendService.listAnalysesPage(token, keyword, days, page, size);
+    const records: HistoryRecord[] = [];
+    for (const record of data.records) {
+      records.push(toHistoryRecord(record));
     }
-    return result;
+    return {
+      records: records,
+      total: data.total,
+      hasMore: data.hasMore
+    };
   }
 
   static async save(context: common.UIAbilityContext, analysis: AnalysisResult,
@@ -75,6 +97,14 @@ export class HistoryService {
       return;
     }
     await BackendService.updateAnalysisProgress(token, id, acceptedRiskIds, revisedContractJson);
+  }
+
+  static async delete(context: common.UIAbilityContext, id: string): Promise<void> {
+    const token: string = await UserService.getToken(context);
+    if (token.length === 0) {
+      throw new Error('请先登录');
+    }
+    await BackendService.deleteAnalysis(token, id);
   }
 
   static async clear(context: common.UIAbilityContext): Promise<void> {

@@ -6,6 +6,7 @@ import com.contractradar.common.ApiResponse;
 import com.contractradar.common.BizException;
 import com.contractradar.dto.AnalysisContextResponse;
 import com.contractradar.dto.AnalysisCreateRequest;
+import com.contractradar.dto.AnalysisPageResponse;
 import com.contractradar.dto.AnalysisProgressRequest;
 import com.contractradar.dto.FeedbackRequest;
 import com.contractradar.entity.AnalysisRecord;
@@ -115,6 +116,45 @@ public class ClientController {
         query.eq(AnalysisRecord::getUserId, user.getId());
         query.orderByDesc(AnalysisRecord::getCreatedAt).last("LIMIT 50");
         return ApiResponse.ok(analysisRecordMapper.selectList(query));
+    }
+
+    @GetMapping("/analyses/page")
+    public ApiResponse<AnalysisPageResponse> analysesPage(@RequestAttribute("appUser") AppUser user,
+                                                           @RequestParam(defaultValue = "") String keyword,
+                                                           @RequestParam(defaultValue = "0") int days,
+                                                           @RequestParam(defaultValue = "0") int page,
+                                                           @RequestParam(defaultValue = "10") int size) {
+        int safeSize = Math.min(Math.max(size, 1), 30);
+        int safePage = Math.max(page, 0);
+        LambdaQueryWrapper<AnalysisRecord> query = Wrappers.lambdaQuery();
+        query.eq(AnalysisRecord::getUserId, user.getId())
+                .isNotNull(AnalysisRecord::getResultJson)
+                .ne(AnalysisRecord::getResultJson, "")
+                .ne(AnalysisRecord::getResultJson, "{}")
+                .ne(AnalysisRecord::getSource, "mock");
+        if (StringUtils.hasText(keyword)) {
+            query.like(AnalysisRecord::getContractName, keyword.trim());
+        }
+        if (days > 0) {
+            query.ge(AnalysisRecord::getCreatedAt, LocalDateTime.now().minusDays(days));
+        }
+        long total = analysisRecordMapper.selectCount(query);
+        query.orderByDesc(AnalysisRecord::getCreatedAt)
+                .last("LIMIT " + safeSize + " OFFSET " + (safePage * safeSize));
+        List<AnalysisRecord> records = analysisRecordMapper.selectList(query);
+        boolean hasMore = (long) (safePage + 1) * safeSize < total;
+        return ApiResponse.ok(new AnalysisPageResponse(records, total, hasMore));
+    }
+
+    @DeleteMapping("/analyses/{id}")
+    public ApiResponse<Void> deleteAnalysis(@PathVariable Long id,
+                                             @RequestAttribute("appUser") AppUser user) {
+        AnalysisRecord record = analysisRecordMapper.selectById(id);
+        if (record == null || !user.getId().equals(record.getUserId())) {
+            throw new BizException("分析记录不存在");
+        }
+        analysisRecordMapper.deleteById(id);
+        return ApiResponse.ok(null);
     }
 
     @GetMapping("/analyses/{id}")

@@ -49,7 +49,7 @@ import { AnalysisContextService } from '../service/AnalysisContextService';
 import { copyText } from '../service/ClipboardService';
 import { diffText } from '../service/DiffService';
 import { BackendService } from '../service/BackendService';
-import { HistoryService } from '../service/HistoryService';
+import { HistoryPage, HistoryService } from '../service/HistoryService';
 import { buildReport } from '../service/ReportService';
 import { UserService } from '../service/UserService';
 
@@ -252,6 +252,12 @@ struct Index {
   @State acceptedRiskIds: string[] = [];
   @State history: HistoryRecord[] = [];
   @State currentHistoryId: string = '';
+  @State historyKeyword: string = '';
+  @State historyDays: number = 0;
+  @State historyPage: number = 0;
+  @State historyTotal: number = 0;
+  @State historyHasMore: boolean = false;
+  @State historyLoading: boolean = false;
   @State templates: ContractTemplateInfo[] = [];
   @State contextLoading: boolean = false;
   @State contextReady: boolean = false;
@@ -397,13 +403,107 @@ struct Index {
   async loadHistory(): Promise<void> {
     if (!this.loggedIn) {
       this.history = [];
+      this.historyTotal = 0;
+      this.historyHasMore = false;
       return;
     }
+    if (this.historyLoading) {
+      return;
+    }
+    this.historyLoading = true;
     try {
       const context = getContext(this) as common.UIAbilityContext;
-      this.history = await HistoryService.load(context);
+      const page: HistoryPage = await HistoryService.loadPage(context, this.historyKeyword.trim(),
+        this.historyDays, 0, 10);
+      this.history = page.records;
+      this.historyTotal = page.total;
+      this.historyHasMore = page.hasMore;
+      this.historyPage = 0;
     } catch (error) {
       promptAction.showToast({ message: '历史记录加载失败：' + (error as Error).message });
+    } finally {
+      this.historyLoading = false;
+    }
+  }
+
+  async loadMoreHistory(): Promise<void> {
+    if (!this.loggedIn || this.historyLoading || !this.historyHasMore) {
+      return;
+    }
+    this.historyLoading = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const nextPage: number = this.historyPage + 1;
+      const page: HistoryPage = await HistoryService.loadPage(context, this.historyKeyword.trim(),
+        this.historyDays, nextPage, 10);
+      const seen: string[] = [];
+      const merged: HistoryRecord[] = [];
+      for (const record of this.history) {
+        seen.push(record.id);
+        merged.push(record);
+      }
+      for (const record of page.records) {
+        if (seen.indexOf(record.id) < 0) {
+          merged.push(record);
+        }
+      }
+      this.history = merged;
+      this.historyTotal = page.total;
+      this.historyHasMore = page.hasMore;
+      this.historyPage = nextPage;
+    } catch (error) {
+      promptAction.showToast({ message: '加载更多失败：' + (error as Error).message });
+    } finally {
+      this.historyLoading = false;
+    }
+  }
+
+  applyHistoryFilter(): void {
+    this.loadHistory();
+  }
+
+  setHistoryDays(days: number): void {
+    this.historyDays = days;
+    this.loadHistory();
+  }
+
+  hasHistoryFilter(): boolean {
+    return this.historyKeyword.trim().length > 0 || this.historyDays > 0;
+  }
+
+  resetHistoryFilter(): void {
+    this.historyKeyword = '';
+    this.historyDays = 0;
+    this.loadHistory();
+  }
+
+  confirmDeleteHistory(record: HistoryRecord): void {
+    AlertDialog.show({
+      title: '删除审查记录',
+      message: '确定删除「' + record.contractName + '」吗？删除后无法恢复。',
+      primaryButton: {
+        value: '取消',
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: COLOR_RED,
+        action: () => {
+          this.deleteHistoryRecord(record.id);
+        }
+      }
+    });
+  }
+
+  async deleteHistoryRecord(id: string): Promise<void> {
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      await HistoryService.delete(context, id);
+      promptAction.showToast({ message: '已删除该记录' });
+      await this.loadHistory();
+    } catch (error) {
+      promptAction.showToast({ message: '删除失败：' + (error as Error).message });
     }
   }
 
@@ -476,6 +576,8 @@ struct Index {
       this.loginPassword = '';
       this.analysis = SAMPLE_ANALYSIS;
       this.acceptedRiskIds = [];
+      this.historyKeyword = '';
+      this.historyDays = 0;
       this.screen = AppScreen.Home;
       this.loadHistory();
       await this.loadAnalysisContext();
@@ -521,6 +623,8 @@ struct Index {
       this.authMode = 'login';
       this.analysis = SAMPLE_ANALYSIS;
       this.acceptedRiskIds = [];
+      this.historyKeyword = '';
+      this.historyDays = 0;
       this.screen = AppScreen.Home;
       this.loadHistory();
       await this.loadAnalysisContext();
@@ -548,6 +652,10 @@ struct Index {
     this.registerPhone = '';
     this.history = [];
     this.currentHistoryId = '';
+    this.historyKeyword = '';
+    this.historyDays = 0;
+    this.historyTotal = 0;
+    this.historyHasMore = false;
     this.templates = [];
     this.contextReady = false;
     AnalysisContextService.clear();
@@ -604,6 +712,7 @@ struct Index {
         revised !== undefined ? JSON.stringify(revised) : '',
         JSON.stringify(this.acceptedRiskIds));
       this.currentHistoryId = record.id;
+      this.historyTotal = this.historyTotal + 1;
       const next: HistoryRecord[] = [record];
       for (const item of this.history) {
         if (item.id !== record.id) {
@@ -640,6 +749,9 @@ struct Index {
       await HistoryService.clear(context);
       this.history = [];
       this.currentHistoryId = '';
+      this.historyTotal = 0;
+      this.historyHasMore = false;
+      this.historyPage = 0;
     } catch (error) {
       promptAction.showToast({ message: '清空历史失败：' + (error as Error).message });
     }
@@ -3787,6 +3899,18 @@ struct Index {
   }
 
   @Builder
+  HistoryFilterChip(label: string, days: number) {
+    Text(label)
+      .fontSize(11)
+      .fontColor(this.historyDays === days ? '#FFFFFF' : COLOR_SECONDARY)
+      .backgroundColor(this.historyDays === days ? COLOR_NAVY : COLOR_SOFT)
+      .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+      .borderRadius(15)
+      .margin({ right: 8 })
+      .onClick(() => this.setHistoryDays(days))
+  }
+
+  @Builder
   HistoryScreen() {
     Column() {
       this.TopBar('历史记录', false)
@@ -3805,17 +3929,6 @@ struct Index {
               .onClick(() => {
                 this.screen = AppScreen.Profile;
               })
-          } else if (this.history.length === 0) {
-            this.IllustratedEmpty($r('app.media.empty_history'), '还没有审查记录', '分析一份合同后，记录会自动保存在这里')
-            Button('开始审查')
-              .width('100%')
-              .height(46)
-              .fontSize(14)
-              .fontColor('#FFFFFF')
-              .backgroundColor(COLOR_NAVY)
-              .borderRadius(23)
-              .margin({ top: 12 })
-              .onClick(() => this.openImport())
           } else {
             Row() {
               Column() {
@@ -3830,7 +3943,7 @@ struct Index {
               }
               .alignItems(HorizontalAlign.Start)
               Blank()
-              Text(this.history.length.toString() + ' 次')
+              Text(this.historyTotal.toString() + ' 次')
                 .fontSize(11)
                 .fontColor(COLOR_NAVY)
                 .backgroundColor(COLOR_SOFT)
@@ -3840,79 +3953,193 @@ struct Index {
             .width('100%')
             .margin({ bottom: 4 })
 
-            ForEach(this.history, (record: HistoryRecord) => {
+            Column() {
               Row() {
-                Stack() {
-                  Image($r('app.media.contract_thumb'))
-                    .width(46)
-                    .height(58)
-                    .objectFit(ImageFit.Contain)
-                }
-                .width(54)
-                .height(64)
-                .backgroundColor(COLOR_SOFT)
-                .borderRadius(12)
-
-                Column() {
-                  Text(record.contractName)
-                    .fontSize(15)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor(COLOR_TEXT)
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  Text(record.analyzedAt)
-                    .fontSize(10)
-                    .fontColor(COLOR_MUTED)
-                    .margin({ top: 4 })
-                  Row() {
-                    Text(record.source === 'api' ? 'AI 分析' : '本地分析')
-                      .fontSize(9)
-                      .fontColor(record.source === 'api' ? COLOR_GREEN : COLOR_SECONDARY)
-                      .backgroundColor(record.source === 'api' ? COLOR_GREEN_BG : COLOR_SOFT)
-                      .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-                      .borderRadius(7)
-                    Text('高 ' + record.highCount.toString() + ' · 中 ' + record.mediumCount.toString())
-                      .fontSize(9)
-                      .fontColor(COLOR_SECONDARY)
-                      .margin({ left: 8 })
-                  }
-                  .margin({ top: 5 })
-                }
-                .layoutWeight(1)
-                .alignItems(HorizontalAlign.Start)
-                .margin({ left: 12 })
-
-                Column() {
-                  Text(record.score.toString())
-                    .fontSize(25)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(this.getHistoryScoreColor(record))
-                  Text('安全分')
-                    .fontSize(9)
-                    .fontColor(COLOR_MUTED)
-                }
-                .alignItems(HorizontalAlign.End)
+                TextInput({ placeholder: '搜索合同名称', text: this.historyKeyword })
+                  .layoutWeight(1)
+                  .height(42)
+                  .fontSize(12)
+                  .backgroundColor('#F8F6F1')
+                  .border({ width: 1, color: COLOR_BORDER })
+                  .borderRadius(13)
+                  .onChange((value: string) => {
+                    this.historyKeyword = value;
+                  })
+                Button('搜索')
+                  .height(42)
+                  .fontSize(12)
+                  .fontColor('#FFFFFF')
+                  .backgroundColor(COLOR_NAVY)
+                  .borderRadius(13)
+                  .margin({ left: 8 })
+                  .onClick(() => this.applyHistoryFilter())
               }
               .width('100%')
-              .backgroundColor(COLOR_CARD)
-              .padding(14)
-              .borderRadius(18)
-              .margin({ top: 10 })
-              .alignItems(VerticalAlign.Center)
-              .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
-              .onClick(() => this.openHistory(record))
-            }, (record: HistoryRecord) => record.id)
 
-            Button('清空历史')
+              Row() {
+                this.HistoryFilterChip('全部', 0)
+                this.HistoryFilterChip('近 7 天', 7)
+                this.HistoryFilterChip('近 30 天', 30)
+              }
               .width('100%')
-              .height(42)
-              .fontSize(12)
-              .fontColor(COLOR_SECONDARY)
-              .backgroundColor('#00000000')
-              .border({ width: 1, color: COLOR_BORDER })
-              .borderRadius(21)
-              .margin({ top: 16 })
-              .onClick(() => this.clearHistory())
+              .margin({ top: 10 })
+            }
+            .width('100%')
+            .backgroundColor(COLOR_CARD)
+            .padding(12)
+            .borderRadius(18)
+            .margin({ top: 10 })
+            .alignItems(HorizontalAlign.Start)
+            .shadow({ radius: 10, color: '#0A123B36', offsetY: 4 })
+
+            if (this.historyLoading && this.history.length === 0) {
+              Column() {
+                LoadingProgress()
+                  .width(28)
+                  .height(28)
+                  .color(COLOR_NAVY)
+                Text('正在加载历史记录...')
+                  .fontSize(11)
+                  .fontColor(COLOR_SECONDARY)
+                  .margin({ top: 10 })
+              }
+              .width('100%')
+              .padding({ top: 40, bottom: 40 })
+              .alignItems(HorizontalAlign.Center)
+            } else if (this.history.length === 0) {
+              this.IllustratedEmpty($r('app.media.empty_history'),
+                this.hasHistoryFilter() ? '没有符合条件的记录' : '还没有审查记录',
+                this.hasHistoryFilter() ? '换个合同名称或时间范围试试' : '分析一份合同后，记录会自动保存在这里')
+              if (this.hasHistoryFilter()) {
+                Button('重置筛选')
+                  .width('100%')
+                  .height(46)
+                  .fontSize(14)
+                  .fontColor(COLOR_NAVY)
+                  .backgroundColor(COLOR_CARD)
+                  .border({ width: 1, color: COLOR_BORDER })
+                  .borderRadius(23)
+                  .margin({ top: 12 })
+                  .onClick(() => this.resetHistoryFilter())
+              } else {
+                Button('开始审查')
+                  .width('100%')
+                  .height(46)
+                  .fontSize(14)
+                  .fontColor('#FFFFFF')
+                  .backgroundColor(COLOR_NAVY)
+                  .borderRadius(23)
+                  .margin({ top: 12 })
+                  .onClick(() => this.openImport())
+              }
+            } else {
+              ForEach(this.history, (record: HistoryRecord) => {
+                Row() {
+                  Row() {
+                    Stack() {
+                      Image($r('app.media.contract_thumb'))
+                        .width(46)
+                        .height(58)
+                        .objectFit(ImageFit.Contain)
+                    }
+                  .width(54)
+                  .height(64)
+                  .backgroundColor(COLOR_SOFT)
+                  .borderRadius(12)
+
+                  Column() {
+                    Text(record.contractName)
+                      .fontSize(15)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(COLOR_TEXT)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    Text(record.analyzedAt)
+                      .fontSize(10)
+                      .fontColor(COLOR_MUTED)
+                      .margin({ top: 4 })
+                    Row() {
+                      Text(record.source === 'api' ? 'AI 分析' : '本地分析')
+                        .fontSize(9)
+                        .fontColor(record.source === 'api' ? COLOR_GREEN : COLOR_SECONDARY)
+                        .backgroundColor(record.source === 'api' ? COLOR_GREEN_BG : COLOR_SOFT)
+                        .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                        .borderRadius(7)
+                      Text('高 ' + record.highCount.toString() + ' · 中 ' + record.mediumCount.toString())
+                        .fontSize(9)
+                        .fontColor(COLOR_SECONDARY)
+                        .margin({ left: 8 })
+                      if (record.acceptedCount > 0) {
+                        Text('已接受 ' + record.acceptedCount.toString())
+                          .fontSize(9)
+                          .fontColor(COLOR_GREEN)
+                          .margin({ left: 8 })
+                      }
+                    }
+                    .margin({ top: 5 })
+                  }
+                  .layoutWeight(1)
+                  .alignItems(HorizontalAlign.Start)
+                  .margin({ left: 12 })
+
+                  Column() {
+                    Text(record.score.toString())
+                      .fontSize(25)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.getHistoryScoreColor(record))
+                    Text('安全分')
+                      .fontSize(9)
+                      .fontColor(COLOR_MUTED)
+                  }
+                  .alignItems(HorizontalAlign.End)
+                  }
+                  .layoutWeight(1)
+                  .alignItems(VerticalAlign.Center)
+                  .onClick(() => this.openHistory(record))
+
+                  Text('删除')
+                    .fontSize(9)
+                    .fontColor(COLOR_RED)
+                    .backgroundColor(COLOR_RED_BG)
+                    .padding({ left: 7, right: 7, top: 4, bottom: 4 })
+                    .borderRadius(10)
+                    .margin({ left: 6 })
+                    .onClick(() => this.confirmDeleteHistory(record))
+                }
+                .width('100%')
+                .backgroundColor(COLOR_CARD)
+                .padding(14)
+                .borderRadius(18)
+                .margin({ top: 10 })
+                .alignItems(VerticalAlign.Center)
+                .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+              }, (record: HistoryRecord) => record.id)
+
+              if (this.historyHasMore) {
+                Button(this.historyLoading ? '加载中...' : '加载更多')
+                  .width('100%')
+                  .height(42)
+                  .fontSize(12)
+                  .fontColor(COLOR_NAVY)
+                  .backgroundColor(COLOR_CARD)
+                  .border({ width: 1, color: COLOR_BORDER })
+                  .borderRadius(21)
+                  .margin({ top: 12 })
+                  .enabled(!this.historyLoading)
+                  .onClick(() => this.loadMoreHistory())
+              }
+
+              Button('清空历史')
+                .width('100%')
+                .height(42)
+                .fontSize(12)
+                .fontColor(COLOR_SECONDARY)
+                .backgroundColor('#00000000')
+                .border({ width: 1, color: COLOR_BORDER })
+                .borderRadius(21)
+                .margin({ top: 12 })
+                .onClick(() => this.clearHistory())
+            }
           }
         }
         .width('100%')
@@ -4609,7 +4836,7 @@ struct Index {
 
       Row() {
         Column() {
-          Text(this.history.length.toString())
+          Text(this.historyTotal.toString())
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor(COLOR_NAVY)
@@ -4754,7 +4981,7 @@ struct Index {
           .fontColor(COLOR_TEXT)
           .margin({ left: 12 })
         Blank()
-        Text(this.history.length.toString() + ' 条')
+        Text(this.historyTotal.toString() + ' 条')
           .fontSize(11)
           .fontColor(COLOR_SECONDARY)
         Text('›')
