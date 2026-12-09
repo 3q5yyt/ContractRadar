@@ -92,7 +92,7 @@ npm run dev
 
 - 管理端地址：`http://localhost:5173`
 - Vite 已配置 `/api` 代理到 `http://localhost:8080`
-- 默认管理员：`admin / admin123`
+- 默认管理员：`admin / 123456`
 
 ### 3. 使用 MySQL 8.0（可选）
 
@@ -249,7 +249,8 @@ ai:
 - PDF/Word：先上传 Files API，再用 `file_id` 引用解析。
 - `USE_MOCK = true` 时客户端直接使用内置分析结果，不调用后端 AI。
 - 真实接口失败、超时或返回 JSON 不合法时自动回退到本地分析结果。
-- 生产环境应设置 `CONFIG_SECRET`，否则使用 JWT secret 作为加密密钥。
+- AI Key 加密密钥由 `JWT_SECRET` 派生；更换 `JWT_SECRET` 后，原数据库中的 Key 将无法解密，需要重新保存。
+- 管理员默认密码为 `123456`，不提供修改入口，仅用于毕业设计演示。
 - **不要把真实 key 提交到 GitHub**。
 
 ## 5–7 分钟客户端演示

@@ -280,7 +280,7 @@ if ($StartServices) {
 Write-Step "Setup complete"
 Write-Host "Project: $repoPath"
 Write-Host "Backend: http://localhost:8080"
-Write-Host "Admin:   http://localhost:5173  (admin / admin123)"
+Write-Host "Admin:   http://localhost:5173  (admin / 123456)"
 Write-Host ""
 Write-Host "Manual steps still required:" -ForegroundColor Yellow
 Write-Host "1. Install DevEco Studio: https://developer.huawei.com/consumer/cn/deveco-studio/"

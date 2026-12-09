@@ -159,7 +159,7 @@ onMounted(load)
       type="info"
       :closable="false"
       show-icon
-      description="生产环境请设置 CONFIG_SECRET 环境变量，并限制管理员账号权限。更换 CONFIG_SECRET 后，原数据库中的 Key 将无法解密，需要重新保存。"
+      description="生产环境请通过 JWT_SECRET 设置独立密钥，不要使用默认演示值。更换 JWT_SECRET 后，原数据库中的 Key 将无法解密，需要重新保存。管理员默认密码为 123456，不提供修改功能。"
     />
   </div>
 </template>

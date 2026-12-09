@@ -74,7 +74,7 @@ AI 调用已经移到后端，客户端不保存 Key。
 推荐流程：
 
 1. 启动后端和管理端。
-2. 浏览器打开 <http://localhost:5173>，用 `admin / admin123` 登录。
+2. 浏览器打开 <http://localhost:5173>，用 `admin / 123456` 登录。
 3. 进入“AI 设置”。
 4. 填写 DeepSeek API Key，点击“保存设置”。
 
@@ -94,7 +94,8 @@ setx DEEPSEEK_API_KEY "你的 DeepSeek key"
 - 图片合同：视觉模型 `deepseek-flash`
 - PDF/Word：上传 Files API 后引用 `file_id`
 - 未配置 Key 或接口失败时，客户端回退到本地分析
-- 生产环境建议设置 `CONFIG_SECRET`，用于加密数据库中的 Key
+- AI Key 加密密钥由 `JWT_SECRET` 派生；更换 `JWT_SECRET` 后，原数据库中的 Key 将无法解密，需要重新保存
+- 管理员默认密码为 `123456`，不提供修改入口，仅用于毕业设计演示
 - 如果只想固定演示本地分析，把 `entry\src\main\ets\config\AiConfig.ets` 中的 `USE_MOCK` 改为 `true`
 
 ### 3. 配置客户端后端地址
@@ -138,7 +139,7 @@ npm run dev
 
 - 后端：<http://localhost:8080>
 - 管理端：<http://localhost:5173>
-- 默认管理员：`admin / admin123`
+- 默认管理员：`admin / 123456`
 - H2 控制台：<http://localhost:8080/h2-console>
 - H2 JDBC URL：`jdbc:h2:file:./data/contractradar`
 - H2 用户名：`sa`，密码为空
@@ -203,7 +204,7 @@ MySQL 默认配置：
 ## 四、验证清单
 
 1. 运行 `run-backend.bat`，浏览器打开 <http://localhost:8080/api/client/templates>，应返回 JSON。
-2. 运行 `run-admin.bat`，打开 <http://localhost:5173>，用 `admin / admin123` 登录。
+2. 运行 `run-admin.bat`，打开 <http://localhost:5173>，用 `admin / 123456` 登录。
 3. 管理端能看到数据看板、用户、模板、规则、法条、分析反馈，以及“AI 设置”。
 4. 在 DevEco Studio 中打开工程，配置自动签名，启动 Phone 模拟器。
 5. 客户端底部“我的”登录，默认账号 `student01 / 123456`，也可以注册新账号。

@@ -111,12 +111,14 @@ public class DataInitializer implements CommandLineRunner {
         if (adminUserMapper.selectCount(null) == 0) {
             AdminUser admin = new AdminUser();
             admin.setUsername("admin");
-            admin.setPassword(passwordEncoder.encode("admin123"));
+            admin.setPassword(passwordEncoder.encode("123456"));
             admin.setName("系统管理员");
             admin.setRole("ADMIN");
             admin.setStatus(1);
             admin.setCreatedAt(LocalDateTime.now());
             adminUserMapper.insert(admin);
+        } else {
+            migrateDefaultAdminPassword();
         }
 
         if (appUserMapper.selectCount(null) == 0) {
@@ -200,6 +202,19 @@ public class DataInitializer implements CommandLineRunner {
                 insertFeedback(records.get(2).getId(), 1L,
                         "报告里的法条依据很清楚，建议增加导出 PDF。", 0, 3);
             }
+        }
+    }
+
+    /**
+     * 兼容旧数据库：旧版本默认管理员密码为 admin123，统一迁移为 123456。
+     * 只迁移仍在使用旧默认密码的账号，不覆盖手工改过的密码。
+     */
+    private void migrateDefaultAdminPassword() {
+        AdminUser admin = adminUserMapper.selectOne(
+                Wrappers.<AdminUser>lambdaQuery().eq(AdminUser::getUsername, "admin"));
+        if (admin != null && passwordEncoder.matches("admin123", admin.getPassword())) {
+            admin.setPassword(passwordEncoder.encode("123456"));
+            adminUserMapper.updateById(admin);
         }
     }
 

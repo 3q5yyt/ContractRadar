@@ -55,12 +55,10 @@ public class AiConfigService {
     private String environmentApiKey;
 
     public AiConfigService(SystemConfigMapper configMapper,
-                           @Value("${app.config-secret:}") String configSecret,
                            @Value("${jwt.secret}") String jwtSecret) {
         this.configMapper = configMapper;
-        String secret = StringUtils.hasText(configSecret) ? configSecret : jwtSecret;
         try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(secret.getBytes(StandardCharsets.UTF_8));
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(jwtSecret.getBytes(StandardCharsets.UTF_8));
             this.secretKey = new SecretKeySpec(hash, "AES");
         } catch (Exception e) {
             throw new IllegalStateException("初始化配置加密密钥失败", e);

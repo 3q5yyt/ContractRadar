@@ -18,11 +18,9 @@ mybatis-plus:
       id-type: auto
 
 jwt:
-  secret: contract-radar-demo-secret-2026
+  # 演示默认值；部署时通过 JWT_SECRET 覆盖。该密钥同时用于 AI Key 的配置加密。
+  secret: ${JWT_SECRET:contract-radar-demo-secret-2026}
   expire-hours: 24
-
-app:
-  config-secret: ${CONFIG_SECRET:}
 
 ai:
   base-url: https://api.deepseek.com/v1
