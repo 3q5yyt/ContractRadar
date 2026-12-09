@@ -6,11 +6,16 @@ import com.contractradar.common.ApiResponse;
 import com.contractradar.common.BizException;
 import com.contractradar.dto.ClientLoginResponse;
 import com.contractradar.dto.ClientRegisterRequest;
+import com.contractradar.dto.DeleteAccountRequest;
 import com.contractradar.dto.LoginRequest;
 import com.contractradar.dto.PasswordChangeRequest;
 import com.contractradar.dto.ProfileUpdateRequest;
+import com.contractradar.entity.AnalysisRecord;
 import com.contractradar.entity.AppUser;
+import com.contractradar.entity.Feedback;
+import com.contractradar.mapper.AnalysisRecordMapper;
 import com.contractradar.mapper.AppUserMapper;
+import com.contractradar.mapper.FeedbackMapper;
 import jakarta.validation.Valid;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.util.StringUtils;
@@ -29,13 +34,19 @@ import java.time.LocalDateTime;
 public class ClientAuthController {
 
     private final AppUserMapper appUserMapper;
+    private final AnalysisRecordMapper analysisRecordMapper;
+    private final FeedbackMapper feedbackMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
     public ClientAuthController(AppUserMapper appUserMapper,
+                                AnalysisRecordMapper analysisRecordMapper,
+                                FeedbackMapper feedbackMapper,
                                 PasswordEncoder passwordEncoder,
                                 JwtService jwtService) {
         this.appUserMapper = appUserMapper;
+        this.analysisRecordMapper = analysisRecordMapper;
+        this.feedbackMapper = feedbackMapper;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
@@ -57,6 +68,7 @@ public class ClientAuthController {
         user.setPassword(passwordEncoder.encode(request.password()));
         user.setNickname(StringUtils.hasText(request.nickname()) ? request.nickname().trim() : username);
         user.setPhone(StringUtils.hasText(request.phone()) ? request.phone().trim() : "");
+        user.setAvatar("emerald");
         user.setStatus(1);
         user.setCreatedAt(LocalDateTime.now());
         appUserMapper.insert(user);
@@ -89,6 +101,9 @@ public class ClientAuthController {
                                               @Valid @RequestBody ProfileUpdateRequest request) {
         user.setNickname(request.nickname().trim());
         user.setPhone(StringUtils.hasText(request.phone()) ? request.phone().trim() : "");
+        if (StringUtils.hasText(request.avatar())) {
+            user.setAvatar(request.avatar().trim());
+        }
         appUserMapper.updateById(user);
         return ApiResponse.ok(user);
     }
@@ -104,6 +119,20 @@ public class ClientAuthController {
         }
         user.setPassword(passwordEncoder.encode(request.newPassword()));
         appUserMapper.updateById(user);
+        return ApiResponse.ok(null);
+    }
+
+    @PostMapping("/account/delete")
+    public ApiResponse<Void> deleteAccount(@RequestAttribute("appUser") AppUser user,
+                                           @Valid @RequestBody DeleteAccountRequest request) {
+        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
+            throw new BizException("密码错误，无法注销账号");
+        }
+        analysisRecordMapper.delete(Wrappers.<AnalysisRecord>lambdaQuery()
+                .eq(AnalysisRecord::getUserId, user.getId()));
+        feedbackMapper.delete(Wrappers.<Feedback>lambdaQuery()
+                .eq(Feedback::getUserId, user.getId()));
+        appUserMapper.deleteById(user.getId());
         return ApiResponse.ok(null);
     }
 }

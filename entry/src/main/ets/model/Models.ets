@@ -89,6 +89,7 @@ export interface UserAccount {
   username: string;
   nickname: string;
   phone: string;
+  avatar: string;
 }
 
 export interface ContractTemplateInfo {

@@ -126,6 +126,7 @@ public class DataInitializer implements CommandLineRunner {
             insertUser("student02", "李同学", "13800000002", 1, 7);
             insertUser("student03", "赵同学", "13800000003", 0, 5);
         }
+        ensureDefaultAvatars();
 
         if (templateMapper.selectCount(null) == 0) {
             insertTemplate("标准租房合同（北京）", "整租", STANDARD_TEMPLATE_CONTENT, 1, 2);
@@ -218,12 +219,23 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
+    private void ensureDefaultAvatars() {
+        List<AppUser> users = appUserMapper.selectList(null);
+        for (AppUser user : users) {
+            if (user.getAvatar() == null || user.getAvatar().isBlank()) {
+                user.setAvatar("emerald");
+                appUserMapper.updateById(user);
+            }
+        }
+    }
+
     private void insertUser(String username, String nickname, String phone, int status, int daysAgo) {
         AppUser user = new AppUser();
         user.setUsername(username);
         user.setPassword(passwordEncoder.encode("123456"));
         user.setNickname(nickname);
         user.setPhone(phone);
+        user.setAvatar(username.equals("student02") ? "gold" : (username.equals("student03") ? "blue" : "emerald"));
         user.setStatus(status);
         user.setCreatedAt(LocalDateTime.now().minusDays(daysAgo));
         appUserMapper.insert(user);

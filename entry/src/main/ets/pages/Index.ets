@@ -67,7 +67,8 @@ enum AppScreen {
   History,
   Profile,
   Feedback,
-  Password
+  Password,
+  DeleteAccount
 }
 
 interface ReportPdfNegotiation {
@@ -269,7 +270,7 @@ struct Index {
   @State loggedIn: boolean = false;
   @State sessionChecked: boolean = false;
   @State navWidth: number = 0;
-  @State currentUser: UserAccount = { id: 0, username: '', nickname: '', phone: '' };
+  @State currentUser: UserAccount = { id: 0, username: '', nickname: '', phone: '', avatar: '' };
   @State authMode: string = 'login';
   @State loginUsername: string = '';
   @State loginPassword: string = '';
@@ -279,6 +280,9 @@ struct Index {
   @State registerPhone: string = '';
   @State profileNickname: string = '';
   @State profilePhone: string = '';
+  @State profileAvatar: string = 'emerald';
+  @State deletePassword: string = '';
+  @State deleteSubmitting: boolean = false;
   @State feedbackType: string = '功能建议';
   @State feedbackContent: string = '';
   @State feedbackAnalysisId: string = '';
@@ -343,6 +347,29 @@ struct Index {
       return this.currentUser.username;
     }
     return '同学';
+  }
+
+  getAvatarColor(style: string): string {
+    if (style === 'gold') {
+      return '#B6762A';
+    }
+    if (style === 'blue') {
+      return '#356B72';
+    }
+    if (style === 'rose') {
+      return '#A9524E';
+    }
+    return COLOR_NAVY;
+  }
+
+  getAvatarInitial(): string {
+    if (this.currentUser.nickname.length > 0) {
+      return this.currentUser.nickname.substring(0, 1);
+    }
+    if (this.currentUser.username.length > 0) {
+      return this.currentUser.username.substring(0, 1).toUpperCase();
+    }
+    return '合';
   }
 
   getNavIndicatorX(): number {
@@ -538,11 +565,13 @@ struct Index {
       this.loggedIn = true;
       this.profileNickname = user.nickname;
       this.profilePhone = user.phone;
+      this.profileAvatar = user.avatar !== undefined && user.avatar !== null && user.avatar.length > 0
+        ? user.avatar : 'emerald';
       await this.loadHistory();
       await this.loadAnalysisContext();
     } else {
       this.loggedIn = false;
-      this.currentUser = { id: 0, username: '', nickname: '', phone: '' };
+      this.currentUser = { id: 0, username: '', nickname: '', phone: '', avatar: '' };
       this.history = [];
       this.currentHistoryId = '';
       this.templates = [];
@@ -573,6 +602,8 @@ struct Index {
       this.loggedIn = true;
       this.profileNickname = user.nickname;
       this.profilePhone = user.phone;
+      this.profileAvatar = user.avatar !== undefined && user.avatar !== null && user.avatar.length > 0
+        ? user.avatar : 'emerald';
       this.loginPassword = '';
       this.analysis = SAMPLE_ANALYSIS;
       this.acceptedRiskIds = [];
@@ -619,6 +650,8 @@ struct Index {
       this.loggedIn = true;
       this.profileNickname = user.nickname;
       this.profilePhone = user.phone;
+      this.profileAvatar = user.avatar !== undefined && user.avatar !== null && user.avatar.length > 0
+        ? user.avatar : 'emerald';
       this.registerPassword = '';
       this.authMode = 'login';
       this.analysis = SAMPLE_ANALYSIS;
@@ -640,9 +673,10 @@ struct Index {
     const context = getContext(this) as common.UIAbilityContext;
     await UserService.logout(context);
     this.loggedIn = false;
-    this.currentUser = { id: 0, username: '', nickname: '', phone: '' };
+    this.currentUser = { id: 0, username: '', nickname: '', phone: '', avatar: '' };
     this.profileNickname = '';
     this.profilePhone = '';
+    this.profileAvatar = 'emerald';
     this.authMode = 'login';
     this.loginUsername = '';
     this.loginPassword = '';
@@ -683,10 +717,12 @@ struct Index {
     try {
       const context = getContext(this) as common.UIAbilityContext;
       const user = await UserService.updateProfile(context,
-        this.profileNickname.trim(), this.profilePhone.trim());
+        this.profileNickname.trim(), this.profilePhone.trim(), this.profileAvatar);
       this.currentUser = user;
       this.profileNickname = user.nickname;
       this.profilePhone = user.phone;
+      this.profileAvatar = user.avatar !== undefined && user.avatar !== null && user.avatar.length > 0
+        ? user.avatar : 'emerald';
       promptAction.showToast({ message: '个人信息已保存' });
     } catch (error) {
       promptAction.showToast({ message: (error as Error).message });
@@ -845,6 +881,42 @@ struct Index {
       promptAction.showToast({ message: (error as Error).message });
     } finally {
       this.passwordSubmitting = false;
+    }
+  }
+
+  openDeleteAccount(): void {
+    this.deletePassword = '';
+    this.screen = AppScreen.DeleteAccount;
+  }
+
+  async deleteAccount(): Promise<void> {
+    if (this.deletePassword.length === 0) {
+      promptAction.showToast({ message: '请输入密码确认注销' });
+      return;
+    }
+    this.deleteSubmitting = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      await UserService.deleteAccount(context, this.deletePassword);
+      this.loggedIn = false;
+      this.currentUser = { id: 0, username: '', nickname: '', phone: '', avatar: '' };
+      this.profileNickname = '';
+      this.profilePhone = '';
+      this.profileAvatar = 'emerald';
+      this.deletePassword = '';
+      this.history = [];
+      this.historyTotal = 0;
+      this.historyHasMore = false;
+      this.historyKeyword = '';
+      this.historyDays = 0;
+      this.currentHistoryId = '';
+      AnalysisContextService.clear();
+      this.screen = AppScreen.Home;
+      promptAction.showToast({ message: '账号已注销' });
+    } catch (error) {
+      promptAction.showToast({ message: (error as Error).message });
+    } finally {
+      this.deleteSubmitting = false;
     }
   }
 
@@ -1183,7 +1255,8 @@ struct Index {
     if (this.screen === AppScreen.ClauseExplain) {
       this.stopExplainTyping();
     }
-    if (this.screen === AppScreen.Feedback || this.screen === AppScreen.Password) {
+    if (this.screen === AppScreen.Feedback || this.screen === AppScreen.Password ||
+      this.screen === AppScreen.DeleteAccount) {
       this.screen = AppScreen.Profile;
     } else if (this.screen === AppScreen.Analysis || this.screen === AppScreen.History ||
       this.screen === AppScreen.Guide || this.screen === AppScreen.ImportContract) {
@@ -1693,6 +1766,8 @@ struct Index {
           this.FeedbackScreen()
         } else if (this.screen === AppScreen.Password) {
           this.PasswordScreen()
+        } else if (this.screen === AppScreen.DeleteAccount) {
+          this.DeleteAccountScreen()
         } else {
           this.HistoryScreen()
         }
@@ -1827,6 +1902,43 @@ struct Index {
   }
 
   @Builder
+  UserAvatar(size: number, style: string) {
+    Stack() {
+      Text(this.getAvatarInitial())
+        .fontSize(size * 0.38)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#FFFFFF')
+    }
+    .width(size)
+    .height(size)
+    .backgroundColor(this.getAvatarColor(style))
+    .borderRadius(size / 2)
+    .border({ width: 2, color: '#FFFFFF' })
+  }
+
+  @Builder
+  AvatarOption(style: string) {
+    Stack() {
+      Text(this.getAvatarInitial())
+        .fontSize(15)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#FFFFFF')
+    }
+    .width(42)
+    .height(42)
+    .backgroundColor(this.getAvatarColor(style))
+    .borderRadius(21)
+    .border({
+      width: this.profileAvatar === style ? 3 : 1,
+      color: this.profileAvatar === style ? COLOR_GOLD : COLOR_BORDER
+    })
+    .margin({ right: 10 })
+    .onClick(() => {
+      this.profileAvatar = style;
+    })
+  }
+
+  @Builder
   HomeScreen() {
     Scroll() {
       Column() {
@@ -1844,15 +1956,11 @@ struct Index {
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
           Stack() {
-            Image($r('app.media.avatar_default'))
-              .width(48)
-              .height(48)
-              .borderRadius(24)
+            this.UserAvatar(48, this.currentUser.avatar)
           }
           .width(48)
           .height(48)
           .borderRadius(24)
-          .border({ width: 2, color: COLOR_CARD })
           .shadow({ radius: 10, color: '#18000000', offsetY: 4 })
         }
         .width('100%')
@@ -4547,6 +4655,102 @@ struct Index {
   }
 
   @Builder
+  DeleteAccountScreen() {
+    Column() {
+      this.TopBar('注销账号', true)
+      Scroll() {
+        Column() {
+          Column() {
+            Text('此操作不可恢复')
+              .fontSize(21)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(COLOR_RED)
+            Text('注销后会永久删除账号及其关联数据，无法找回。')
+              .fontSize(11)
+              .fontColor(COLOR_SECONDARY)
+              .lineHeight(18)
+              .margin({ top: 7 })
+            Text('· 账号和登录信息')
+              .fontSize(11)
+              .fontColor(COLOR_TEXT)
+              .margin({ top: 12 })
+            Text('· 全部合同审查历史与修订版')
+              .fontSize(11)
+              .fontColor(COLOR_TEXT)
+              .margin({ top: 5 })
+            Text('· 已提交的意见反馈')
+              .fontSize(11)
+              .fontColor(COLOR_TEXT)
+              .margin({ top: 5 })
+          }
+          .width('100%')
+          .backgroundColor(COLOR_RED_BG)
+          .padding(18)
+          .borderRadius(22)
+          .alignItems(HorizontalAlign.Start)
+          .border({ width: 1, color: '#F2D4CE' })
+
+          Column() {
+            Text('输入当前密码确认')
+              .fontSize(11)
+              .fontColor(COLOR_SECONDARY)
+            TextInput({ placeholder: '请输入当前密码', text: this.deletePassword })
+              .type(InputType.Password)
+              .width('100%')
+              .height(48)
+              .fontSize(14)
+              .backgroundColor('#F8F6F1')
+              .border({ width: 1, color: COLOR_BORDER })
+              .borderRadius(14)
+              .margin({ top: 8 })
+              .onChange((value: string) => {
+                this.deletePassword = value;
+              })
+
+            Button(this.deleteSubmitting ? '注销中...' : '确认注销账号')
+              .width('100%')
+              .height(48)
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#FFFFFF')
+              .backgroundColor(COLOR_RED)
+              .borderRadius(24)
+              .margin({ top: 18 })
+              .enabled(!this.deleteSubmitting)
+              .onClick(() => this.deleteAccount())
+
+            Button('取消')
+              .width('100%')
+              .height(44)
+              .fontSize(13)
+              .fontColor(COLOR_SECONDARY)
+              .backgroundColor('#00000000')
+              .margin({ top: 6 })
+              .onClick(() => {
+                this.screen = AppScreen.Profile;
+              })
+          }
+          .width('100%')
+          .backgroundColor(COLOR_CARD)
+          .padding(16)
+          .borderRadius(20)
+          .margin({ top: 12 })
+          .alignItems(HorizontalAlign.Start)
+          .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 10, bottom: 30 })
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .layoutWeight(1)
+  }
+
+  @Builder
   AuthCard() {
     Column() {
       Row() {
@@ -4790,12 +4994,13 @@ struct Index {
           .height('100%')
           .objectFit(ImageFit.Cover)
         Row() {
-          Image($r('app.media.avatar_default'))
-            .width(64)
-            .height(64)
-            .borderRadius(32)
-            .border({ width: 3, color: '#FFFFFF' })
-            .shadow({ radius: 8, color: '#33000000', offsetY: 4 })
+          Stack() {
+            this.UserAvatar(64, this.currentUser.avatar)
+          }
+          .width(64)
+          .height(64)
+          .borderRadius(32)
+          .shadow({ radius: 8, color: '#33000000', offsetY: 4 })
           Column() {
             Row() {
               Text(this.currentUser.nickname)
@@ -4908,6 +5113,24 @@ struct Index {
           .borderRadius(9)
       }
       .width('100%')
+
+      Text('头像样式')
+        .fontSize(11)
+        .fontColor(COLOR_SECONDARY)
+        .margin({ top: 16 })
+      Row() {
+        this.AvatarOption('emerald')
+        this.AvatarOption('gold')
+        this.AvatarOption('blue')
+        this.AvatarOption('rose')
+        Text('选好后点击“保存资料”生效')
+          .fontSize(9)
+          .fontColor(COLOR_MUTED)
+          .layoutWeight(1)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      .margin({ top: 8 })
 
       Text('昵称')
         .fontSize(11)
@@ -5052,6 +5275,35 @@ struct Index {
       .width('100%')
       .height(58)
       .onClick(() => this.openPassword())
+
+      Divider()
+        .color(COLOR_BORDER)
+        .margin({ left: 50 })
+
+      Row() {
+        Stack() {
+          Text('!')
+            .fontSize(17)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(COLOR_RED)
+        }
+        .width(38)
+        .height(38)
+        .backgroundColor(COLOR_RED_BG)
+        .borderRadius(12)
+        Text('注销账号')
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(COLOR_RED)
+          .margin({ left: 12 })
+        Blank()
+        Text('›')
+          .fontSize(20)
+          .fontColor(COLOR_MUTED)
+      }
+      .width('100%')
+      .height(58)
+      .onClick(() => this.openDeleteAccount())
 
       Divider()
         .color(COLOR_BORDER)

@@ -9,6 +9,8 @@ public record ProfileUpdateRequest(
         @Size(max = 20, message = "昵称不能超过 20 个字符")
         String nickname,
         @Pattern(regexp = "^$|^1[3-9]\\d{9}$", message = "请输入 11 位手机号")
-        String phone
+        String phone,
+        @Pattern(regexp = "^(emerald|gold|blue|rose)?$", message = "头像样式不合法")
+        String avatar
 ) {
 }

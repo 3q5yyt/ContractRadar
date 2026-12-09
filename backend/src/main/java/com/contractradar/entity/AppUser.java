@@ -16,6 +16,7 @@ public class AppUser {
     private String password;
     private String nickname;
     private String phone;
+    private String avatar;
     private Integer status;
     private LocalDateTime createdAt;
 
@@ -57,6 +58,14 @@ public class AppUser {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getAvatar() {
+        return avatar;
+    }
+
+    public void setAvatar(String avatar) {
+        this.avatar = avatar;
     }
 
     public Integer getStatus() {

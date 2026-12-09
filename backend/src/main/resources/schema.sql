@@ -14,9 +14,12 @@ CREATE TABLE IF NOT EXISTS app_user (
     password VARCHAR(128),
     nickname VARCHAR(64),
     phone VARCHAR(32),
+    avatar VARCHAR(32) DEFAULT 'emerald',
     status INT DEFAULT 1,
     created_at DATETIME
 );
+
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS avatar VARCHAR(32) DEFAULT 'emerald';
 
 CREATE TABLE IF NOT EXISTS contract_template (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,

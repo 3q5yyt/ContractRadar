@@ -34,12 +34,21 @@ export class UserService {
   }
 
   static async updateProfile(context: common.UIAbilityContext, nickname: string,
-                             phone: string): Promise<UserAccount> {
+                             phone: string, avatar: string): Promise<UserAccount> {
     const token: string = await UserService.getToken(context);
     if (token.length === 0) {
       throw new Error('请先登录');
     }
-    return BackendService.updateProfile(token, nickname, phone);
+    return BackendService.updateProfile(token, nickname, phone, avatar);
+  }
+
+  static async deleteAccount(context: common.UIAbilityContext, password: string): Promise<void> {
+    const token: string = await UserService.getToken(context);
+    if (token.length === 0) {
+      throw new Error('请先登录');
+    }
+    await BackendService.deleteAccount(token, password);
+    await UserService.logout(context);
   }
 
   static async changePassword(context: common.UIAbilityContext, oldPassword: string,

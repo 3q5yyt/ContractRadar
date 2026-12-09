@@ -85,8 +85,9 @@ export class BackendService {
     return envelope.data;
   }
 
-  static async updateProfile(token: string, nickname: string, phone: string): Promise<UserAccount> {
-    const body: string = JSON.stringify({ nickname: nickname, phone: phone });
+  static async updateProfile(token: string, nickname: string, phone: string,
+                             avatar: string): Promise<UserAccount> {
+    const body: string = JSON.stringify({ nickname: nickname, phone: phone, avatar: avatar });
     const text: string = await BackendService.request('/api/client/profile', http.RequestMethod.PUT, token, body);
     const envelope: ApiEnvelope<UserAccount> = JSON.parse(text) as ApiEnvelope<UserAccount>;
     if (envelope.code !== 0) {
@@ -99,6 +100,16 @@ export class BackendService {
     const body: string = JSON.stringify({ oldPassword: oldPassword, newPassword: newPassword });
     const text: string = await BackendService.request('/api/client/password',
       http.RequestMethod.PUT, token, body);
+    const envelope: ApiEnvelope<string> = JSON.parse(text) as ApiEnvelope<string>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+  }
+
+  static async deleteAccount(token: string, password: string): Promise<void> {
+    const body: string = JSON.stringify({ password: password });
+    const text: string = await BackendService.request('/api/client/account/delete',
+      http.RequestMethod.POST, token, body);
     const envelope: ApiEnvelope<string> = JSON.parse(text) as ApiEnvelope<string>;
     if (envelope.code !== 0) {
       throw new Error(envelope.message);
