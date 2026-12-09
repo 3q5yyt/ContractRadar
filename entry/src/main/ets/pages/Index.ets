@@ -66,7 +66,8 @@ enum AppScreen {
   ClauseExplain,
   History,
   Profile,
-  Feedback
+  Feedback,
+  Password
 }
 
 interface ReportPdfNegotiation {
@@ -276,6 +277,10 @@ struct Index {
   @State feedbackContent: string = '';
   @State feedbackAnalysisId: string = '';
   @State feedbackSubmitting: boolean = false;
+  @State oldPassword: string = '';
+  @State newPassword: string = '';
+  @State confirmPassword: string = '';
+  @State passwordSubmitting: boolean = false;
   @State authLoading: boolean = false;
   @State importText: string = '';
   @State importing: boolean = false;
@@ -456,6 +461,10 @@ struct Index {
       promptAction.showToast({ message: '请输入用户名和密码' });
       return;
     }
+    if (!this.isValidUsername(this.loginUsername.trim()) || this.loginPassword.length < 6) {
+      promptAction.showToast({ message: '用户名或密码错误' });
+      return;
+    }
     this.authLoading = true;
     try {
       const context = getContext(this) as common.UIAbilityContext;
@@ -481,6 +490,22 @@ struct Index {
   async handleRegister(): Promise<void> {
     if (this.registerUsername.length === 0 || this.registerPassword.length === 0) {
       promptAction.showToast({ message: '请输入用户名和密码' });
+      return;
+    }
+    if (!this.isValidUsername(this.registerUsername.trim())) {
+      promptAction.showToast({ message: '用户名需为 3-20 位字母、数字或下划线' });
+      return;
+    }
+    if (!this.isValidPassword(this.registerPassword)) {
+      promptAction.showToast({ message: '密码长度需为 6-32 位' });
+      return;
+    }
+    if (this.registerNickname.trim().length > 20) {
+      promptAction.showToast({ message: '昵称不能超过 20 个字符' });
+      return;
+    }
+    if (!this.isValidPhone(this.registerPhone.trim())) {
+      promptAction.showToast({ message: '请输入 11 位手机号' });
       return;
     }
     this.authLoading = true;
@@ -537,6 +562,14 @@ struct Index {
   async saveProfile(): Promise<void> {
     if (this.profileNickname.trim().length === 0) {
       promptAction.showToast({ message: '请输入昵称' });
+      return;
+    }
+    if (this.profileNickname.trim().length > 20) {
+      promptAction.showToast({ message: '昵称不能超过 20 个字符' });
+      return;
+    }
+    if (!this.isValidPhone(this.profilePhone.trim())) {
+      promptAction.showToast({ message: '请输入 11 位手机号' });
       return;
     }
     try {
@@ -648,6 +681,58 @@ struct Index {
       promptAction.showToast({ message: '提交失败：' + (error as Error).message });
     } finally {
       this.feedbackSubmitting = false;
+    }
+  }
+
+  isValidUsername(value: string): boolean {
+    return /^[A-Za-z0-9_]{3,20}$/.test(value);
+  }
+
+  isValidPassword(value: string): boolean {
+    return value.length >= 6 && value.length <= 32;
+  }
+
+  isValidPhone(value: string): boolean {
+    return value.length === 0 || /^1[3-9]\d{9}$/.test(value);
+  }
+
+  openPassword(): void {
+    this.oldPassword = '';
+    this.newPassword = '';
+    this.confirmPassword = '';
+    this.screen = AppScreen.Password;
+  }
+
+  async changePassword(): Promise<void> {
+    if (this.oldPassword.length === 0) {
+      promptAction.showToast({ message: '请输入当前密码' });
+      return;
+    }
+    if (!this.isValidPassword(this.newPassword)) {
+      promptAction.showToast({ message: '新密码长度需为 6-32 位' });
+      return;
+    }
+    if (this.newPassword === this.oldPassword) {
+      promptAction.showToast({ message: '新密码不能与当前密码相同' });
+      return;
+    }
+    if (this.newPassword !== this.confirmPassword) {
+      promptAction.showToast({ message: '两次输入的新密码不一致' });
+      return;
+    }
+    this.passwordSubmitting = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      await UserService.changePassword(context, this.oldPassword, this.newPassword);
+      this.oldPassword = '';
+      this.newPassword = '';
+      this.confirmPassword = '';
+      promptAction.showToast({ message: '密码已修改' });
+      this.screen = AppScreen.Profile;
+    } catch (error) {
+      promptAction.showToast({ message: (error as Error).message });
+    } finally {
+      this.passwordSubmitting = false;
     }
   }
 
@@ -986,7 +1071,7 @@ struct Index {
     if (this.screen === AppScreen.ClauseExplain) {
       this.stopExplainTyping();
     }
-    if (this.screen === AppScreen.Feedback) {
+    if (this.screen === AppScreen.Feedback || this.screen === AppScreen.Password) {
       this.screen = AppScreen.Profile;
     } else if (this.screen === AppScreen.Analysis || this.screen === AppScreen.History ||
       this.screen === AppScreen.Guide || this.screen === AppScreen.ImportContract) {
@@ -1494,6 +1579,8 @@ struct Index {
           this.ProfileScreen()
         } else if (this.screen === AppScreen.Feedback) {
           this.FeedbackScreen()
+        } else if (this.screen === AppScreen.Password) {
+          this.PasswordScreen()
         } else {
           this.HistoryScreen()
         }
@@ -4099,6 +4186,140 @@ struct Index {
   }
 
   @Builder
+  PasswordScreen() {
+    Column() {
+      this.TopBar('修改密码', true)
+      Scroll() {
+        Column() {
+          Row() {
+            Column() {
+              Text('保护你的审查记录')
+                .fontSize(21)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(COLOR_TEXT)
+              Text('修改后当前登录仍然有效，下次登录请使用新密码。')
+                .fontSize(11)
+                .fontColor(COLOR_SECONDARY)
+                .lineHeight(17)
+                .margin({ top: 6 })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            Stack() {
+              Image($r('app.media.ic_lock'))
+                .width(30)
+                .height(30)
+            }
+            .width(58)
+            .height(58)
+            .backgroundColor(COLOR_SOFT)
+            .borderRadius(18)
+          }
+          .width('100%')
+          .backgroundColor(COLOR_CARD)
+          .padding(18)
+          .borderRadius(22)
+          .alignItems(VerticalAlign.Center)
+          .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
+
+          Column() {
+            Text('当前密码')
+              .fontSize(11)
+              .fontColor(COLOR_SECONDARY)
+            TextInput({ placeholder: '请输入当前密码', text: this.oldPassword })
+              .type(InputType.Password)
+              .width('100%')
+              .height(48)
+              .fontSize(14)
+              .backgroundColor('#F8F6F1')
+              .border({ width: 1, color: COLOR_BORDER })
+              .borderRadius(14)
+              .margin({ top: 6 })
+              .onChange((value: string) => {
+                this.oldPassword = value;
+              })
+
+            Text('新密码')
+              .fontSize(11)
+              .fontColor(COLOR_SECONDARY)
+              .margin({ top: 14 })
+            TextInput({ placeholder: '6-32 位新密码', text: this.newPassword })
+              .type(InputType.Password)
+              .width('100%')
+              .height(48)
+              .fontSize(14)
+              .backgroundColor('#F8F6F1')
+              .border({ width: 1, color: COLOR_BORDER })
+              .borderRadius(14)
+              .margin({ top: 6 })
+              .onChange((value: string) => {
+                this.newPassword = value;
+              })
+
+            Text('确认新密码')
+              .fontSize(11)
+              .fontColor(COLOR_SECONDARY)
+              .margin({ top: 14 })
+            TextInput({ placeholder: '再次输入新密码', text: this.confirmPassword })
+              .type(InputType.Password)
+              .width('100%')
+              .height(48)
+              .fontSize(14)
+              .backgroundColor('#F8F6F1')
+              .border({ width: 1, color: COLOR_BORDER })
+              .borderRadius(14)
+              .margin({ top: 6 })
+              .onChange((value: string) => {
+                this.confirmPassword = value;
+              })
+
+            Text('用户名需为 3-20 位字母、数字或下划线；密码长度为 6-32 位。')
+              .fontSize(10)
+              .fontColor(COLOR_MUTED)
+              .lineHeight(16)
+              .margin({ top: 12 })
+
+            Button(this.passwordSubmitting ? '保存中...' : '确认修改')
+              .width('100%')
+              .height(48)
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#FFFFFF')
+              .backgroundColor(COLOR_NAVY)
+              .borderRadius(24)
+              .margin({ top: 16 })
+              .enabled(!this.passwordSubmitting)
+              .shadow({ radius: 12, color: '#26123B36', offsetY: 5 })
+              .onClick(() => this.changePassword())
+          }
+          .width('100%')
+          .backgroundColor(COLOR_CARD)
+          .padding(16)
+          .borderRadius(20)
+          .margin({ top: 12 })
+          .alignItems(HorizontalAlign.Start)
+          .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+
+          Text('密码仅以加密哈希形式保存在后端，不会明文存储。')
+            .fontSize(10)
+            .fontColor(COLOR_MUTED)
+            .width('100%')
+            .textAlign(TextAlign.Center)
+            .margin({ top: 12 })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 10, bottom: 30 })
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .layoutWeight(1)
+  }
+
+  @Builder
   AuthCard() {
     Column() {
       Row() {
@@ -4576,6 +4797,34 @@ struct Index {
       .width('100%')
       .height(58)
       .onClick(() => this.openFeedback())
+
+      Divider()
+        .color(COLOR_BORDER)
+        .margin({ left: 50 })
+
+      Row() {
+        Stack() {
+          Image($r('app.media.ic_lock'))
+            .width(20)
+            .height(20)
+        }
+        .width(38)
+        .height(38)
+        .backgroundColor(COLOR_SOFT)
+        .borderRadius(12)
+        Text('修改密码')
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(COLOR_TEXT)
+          .margin({ left: 12 })
+        Blank()
+        Text('›')
+          .fontSize(20)
+          .fontColor(COLOR_MUTED)
+      }
+      .width('100%')
+      .height(58)
+      .onClick(() => this.openPassword())
 
       Divider()
         .color(COLOR_BORDER)

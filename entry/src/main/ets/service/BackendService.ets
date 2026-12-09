@@ -89,6 +89,16 @@ export class BackendService {
     return envelope.data;
   }
 
+  static async changePassword(token: string, oldPassword: string, newPassword: string): Promise<void> {
+    const body: string = JSON.stringify({ oldPassword: oldPassword, newPassword: newPassword });
+    const text: string = await BackendService.request('/api/client/password',
+      http.RequestMethod.PUT, token, body);
+    const envelope: ApiEnvelope<string> = JSON.parse(text) as ApiEnvelope<string>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+  }
+
   static async submitFeedback(token: string, analysisId: string, content: string): Promise<void> {
     const body: string = analysisId.length > 0
       ? JSON.stringify({ analysisId: Number(analysisId), content: content })

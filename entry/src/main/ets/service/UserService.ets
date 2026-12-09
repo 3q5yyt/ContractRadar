@@ -42,6 +42,15 @@ export class UserService {
     return BackendService.updateProfile(token, nickname, phone);
   }
 
+  static async changePassword(context: common.UIAbilityContext, oldPassword: string,
+                              newPassword: string): Promise<void> {
+    const token: string = await UserService.getToken(context);
+    if (token.length === 0) {
+      throw new Error('请先登录');
+    }
+    await BackendService.changePassword(token, oldPassword, newPassword);
+  }
+
   static async logout(context: common.UIAbilityContext): Promise<void> {
     const store = await preferences.getPreferences(context, STORE_NAME);
     await store.delete(TOKEN_KEY);

@@ -7,6 +7,7 @@ import com.contractradar.common.BizException;
 import com.contractradar.dto.ClientLoginResponse;
 import com.contractradar.dto.ClientRegisterRequest;
 import com.contractradar.dto.LoginRequest;
+import com.contractradar.dto.PasswordChangeRequest;
 import com.contractradar.dto.ProfileUpdateRequest;
 import com.contractradar.entity.AppUser;
 import com.contractradar.mapper.AppUserMapper;
@@ -90,5 +91,19 @@ public class ClientAuthController {
         user.setPhone(StringUtils.hasText(request.phone()) ? request.phone().trim() : "");
         appUserMapper.updateById(user);
         return ApiResponse.ok(user);
+    }
+
+    @PutMapping("/password")
+    public ApiResponse<Void> changePassword(@RequestAttribute("appUser") AppUser user,
+                                            @Valid @RequestBody PasswordChangeRequest request) {
+        if (!passwordEncoder.matches(request.oldPassword(), user.getPassword())) {
+            throw new BizException("当前密码错误");
+        }
+        if (request.oldPassword().equals(request.newPassword())) {
+            throw new BizException("新密码不能与当前密码相同");
+        }
+        user.setPassword(passwordEncoder.encode(request.newPassword()));
+        appUserMapper.updateById(user);
+        return ApiResponse.ok(null);
     }
 }
