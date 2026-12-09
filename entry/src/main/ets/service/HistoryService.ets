@@ -25,7 +25,10 @@ function toHistoryRecord(record: BackendAnalysisRecord): HistoryRecord {
     lowCount: record.lowCount,
     source: record.source,
     summary: record.summary,
-    resultJson: record.resultJson
+    resultJson: record.resultJson,
+    contractJson: record.contractJson !== undefined ? record.contractJson : '',
+    revisedContractJson: record.revisedContractJson !== undefined ? record.revisedContractJson : '',
+    acceptedRiskIds: record.acceptedRiskIds !== undefined ? record.acceptedRiskIds : ''
   };
 }
 
@@ -47,13 +50,25 @@ export class HistoryService {
     return result;
   }
 
-  static async save(context: common.UIAbilityContext, analysis: AnalysisResult): Promise<HistoryRecord> {
+  static async save(context: common.UIAbilityContext, analysis: AnalysisResult,
+                    contractJson: string, revisedContractJson: string,
+                    acceptedRiskIds: string): Promise<HistoryRecord> {
     const token: string = await UserService.getToken(context);
     if (token.length === 0) {
       throw new Error('请先登录');
     }
-    const record: BackendAnalysisRecord = await BackendService.saveAnalysis(token, analysis);
+    const record: BackendAnalysisRecord = await BackendService.saveAnalysis(token, analysis,
+      contractJson, revisedContractJson, acceptedRiskIds);
     return toHistoryRecord(record);
+  }
+
+  static async updateProgress(context: common.UIAbilityContext, id: string,
+                              acceptedRiskIds: string, revisedContractJson: string): Promise<void> {
+    const token: string = await UserService.getToken(context);
+    if (token.length === 0) {
+      return;
+    }
+    await BackendService.updateAnalysisProgress(token, id, acceptedRiskIds, revisedContractJson);
   }
 
   static async clear(context: common.UIAbilityContext): Promise<void> {

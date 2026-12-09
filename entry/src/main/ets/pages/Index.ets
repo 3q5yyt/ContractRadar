@@ -142,8 +142,16 @@ function parseImportedContract(content: string): Contract {
     if (name === '导入的租房合同' && text.includes('合同') && text.length <= 40) {
       name = text;
     }
+    const chineseColon: number = text.indexOf('：');
+    const englishColon: number = text.indexOf(':');
+    let firstColon: number = -1;
+    if (chineseColon >= 0 && englishColon >= 0) {
+      firstColon = Math.min(chineseColon, englishColon);
+    } else {
+      firstColon = chineseColon >= 0 ? chineseColon : englishColon;
+    }
     if (partyCount < 2 && (text.includes('甲方') || text.includes('乙方')) &&
-      !text.startsWith('第') && (text.includes('：') || text.includes(':')) && text.length <= 80) {
+      !text.startsWith('第') && firstColon >= 0 && firstColon <= 15 && text.length <= 80) {
       parties = parties.length === 0 ? text : parties + '  ' + text;
       partyCount++;
     }
@@ -241,6 +249,7 @@ struct Index {
   @State selectedRiskId: string = '';
   @State acceptedRiskIds: string[] = [];
   @State history: HistoryRecord[] = [];
+  @State currentHistoryId: string = '';
   @State templates: ContractTemplateInfo[] = [];
   @State contextLoading: boolean = false;
   @State contextReady: boolean = false;
@@ -425,6 +434,7 @@ struct Index {
       this.loggedIn = false;
       this.currentUser = { id: 0, username: '', nickname: '', phone: '' };
       this.history = [];
+      this.currentHistoryId = '';
       this.templates = [];
       this.contextReady = false;
       AnalysisContextService.clear();
@@ -507,6 +517,7 @@ struct Index {
     this.registerNickname = '';
     this.registerPhone = '';
     this.history = [];
+    this.currentHistoryId = '';
     this.templates = [];
     this.contextReady = false;
     AnalysisContextService.clear();
@@ -549,7 +560,12 @@ struct Index {
   async saveHistory(): Promise<void> {
     try {
       const context = getContext(this) as common.UIAbilityContext;
-      const record: HistoryRecord = await HistoryService.save(context, this.analysis);
+      const revised: Contract | undefined = this.buildRevisedContract();
+      const record: HistoryRecord = await HistoryService.save(context, this.analysis,
+        JSON.stringify(this.contract),
+        revised !== undefined ? JSON.stringify(revised) : '',
+        JSON.stringify(this.acceptedRiskIds));
+      this.currentHistoryId = record.id;
       const next: HistoryRecord[] = [record];
       for (const item of this.history) {
         if (item.id !== record.id) {
@@ -557,8 +573,26 @@ struct Index {
         }
       }
       this.history = next.slice(0, 20);
+      if (this.acceptedRiskIds.length > 0) {
+        this.saveHistoryProgress();
+      }
     } catch (error) {
       promptAction.showToast({ message: '分析记录保存失败：' + (error as Error).message });
+    }
+  }
+
+  async saveHistoryProgress(): Promise<void> {
+    if (this.currentHistoryId.length === 0) {
+      return;
+    }
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const revised: Contract | undefined = this.buildRevisedContract();
+      await HistoryService.updateProgress(context, this.currentHistoryId,
+        JSON.stringify(this.acceptedRiskIds),
+        revised !== undefined ? JSON.stringify(revised) : '');
+    } catch (error) {
+      // 进度保存失败不打断用户操作，下一次接受/取消时会再次保存。
     }
   }
 
@@ -567,6 +601,7 @@ struct Index {
       const context = getContext(this) as common.UIAbilityContext;
       await HistoryService.clear(context);
       this.history = [];
+      this.currentHistoryId = '';
     } catch (error) {
       promptAction.showToast({ message: '清空历史失败：' + (error as Error).message });
     }
@@ -761,6 +796,7 @@ struct Index {
       return;
     }
     this.acceptedRiskIds = [];
+    this.currentHistoryId = '';
     this.preparingContract = false;
     this.analyzing = true;
     this.screen = AppScreen.Analysis;
@@ -780,6 +816,7 @@ struct Index {
     const attachmentMime: string = this.attachmentMime;
     const placeholder: Contract = this.contract;
     this.acceptedRiskIds = [];
+    this.currentHistoryId = '';
     this.analyzing = true;
     this.preparingContract = true;
     this.screen = AppScreen.Analysis;
@@ -815,13 +852,75 @@ struct Index {
   }
 
   openHistory(record: HistoryRecord): void {
+    let parsed: AnalysisResult;
     try {
-      this.analysis = JSON.parse(record.resultJson) as AnalysisResult;
+      parsed = JSON.parse(record.resultJson) as AnalysisResult;
     } catch (error) {
-      this.analysis = this.buildHistoryAnalysis(record);
+      parsed = this.buildHistoryAnalysis(record);
     }
-    this.acceptedRiskIds = [];
+    this.analysis = parsed;
+    this.contract = this.restoreHistoryContract(record, parsed);
+    this.acceptedRiskIds = this.parseAcceptedRiskIds(record.acceptedRiskIds);
+    this.currentHistoryId = record.id;
+    this.selectedRiskId = '';
+    this.showAllClauses = false;
     this.screen = AppScreen.Analysis;
+  }
+
+  restoreHistoryContract(record: HistoryRecord, analysis: AnalysisResult): Contract {
+    if (record.contractJson !== undefined && record.contractJson.length > 0) {
+      try {
+        const saved: Contract = JSON.parse(record.contractJson) as Contract;
+        if (saved.clauses !== undefined && saved.clauses.length > 0) {
+          return saved;
+        }
+      } catch (error) {
+        // 旧记录没有合同 JSON 或内容损坏时，退回按风险条款还原。
+      }
+    }
+    const clauses: Clause[] = [];
+    const seenClauseIds: string[] = [];
+    for (const risk of analysis.risks) {
+      const clauseId: string = risk.clauseId.length > 0 ? risk.clauseId : 'history_' + risk.id;
+      if (seenClauseIds.indexOf(clauseId) >= 0) {
+        continue;
+      }
+      seenClauseIds.push(clauseId);
+      clauses.push({
+        id: clauseId,
+        title: risk.clauseTitle.length > 0 ? risk.clauseTitle : risk.title,
+        text: risk.clauseText.length > 0 ? risk.clauseText : risk.reason,
+        explanation: risk.reason
+      });
+    }
+    if (clauses.length === 0) {
+      clauses.push({
+        id: 'history_summary',
+        title: '历史审查摘要',
+        text: analysis.summary,
+        explanation: '该记录来自旧版本，未保存合同正文，仅能查看分析摘要。'
+      });
+    }
+    return {
+      id: 'history_' + record.id,
+      name: record.contractName,
+      parties: '历史记录',
+      address: '',
+      signedDate: '',
+      clauses: clauses
+    };
+  }
+
+  parseAcceptedRiskIds(value: string): string[] {
+    if (value === undefined || value.length === 0) {
+      return [];
+    }
+    try {
+      const ids: string[] = JSON.parse(value) as string[];
+      return ids;
+    } catch (error) {
+      return value.split(',').filter((item: string) => item.length > 0);
+    }
   }
 
   buildHistoryAnalysis(record: HistoryRecord): AnalysisResult {
@@ -950,19 +1049,29 @@ struct Index {
   }
 
   setAccepted(riskId: string, accepted: boolean): void {
+    let changed: boolean = false;
     if (accepted) {
       if (this.acceptedRiskIds.indexOf(riskId) < 0) {
         const next = this.acceptedRiskIds.slice();
         next.push(riskId);
         this.acceptedRiskIds = next;
+        changed = true;
       }
     } else {
-      this.acceptedRiskIds = this.acceptedRiskIds.filter((item: string) => item !== riskId);
+      const next: string[] = this.acceptedRiskIds.filter((item: string) => item !== riskId);
+      if (next.length !== this.acceptedRiskIds.length) {
+        this.acceptedRiskIds = next;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.saveHistoryProgress();
     }
   }
 
   acceptAll(): void {
     this.acceptedRiskIds = this.analysis.risks.map((risk: RiskItem) => risk.id);
+    this.saveHistoryProgress();
   }
 
   getAcceptedRisks(): RiskItem[] {
@@ -1185,6 +1294,7 @@ struct Index {
     }
     this.contract = revised;
     this.acceptedRiskIds = [];
+    this.currentHistoryId = '';
     this.analyzing = true;
     this.preparingContract = false;
     this.screen = AppScreen.Analysis;

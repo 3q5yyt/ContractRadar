@@ -60,8 +60,16 @@ CREATE TABLE IF NOT EXISTS analysis_record (
     summary TEXT,
     source VARCHAR(16),
     result_json TEXT,
+    accepted_risk_ids TEXT,
+    contract_json TEXT,
+    revised_contract_json TEXT,
     created_at DATETIME
 );
+
+-- 兼容已存在的旧版本数据库。
+ALTER TABLE analysis_record ADD COLUMN IF NOT EXISTS accepted_risk_ids TEXT;
+ALTER TABLE analysis_record ADD COLUMN IF NOT EXISTS contract_json TEXT;
+ALTER TABLE analysis_record ADD COLUMN IF NOT EXISTS revised_contract_json TEXT;
 
 CREATE TABLE IF NOT EXISTS feedback (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,

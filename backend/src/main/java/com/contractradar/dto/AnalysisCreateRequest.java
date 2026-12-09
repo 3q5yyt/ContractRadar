@@ -16,6 +16,9 @@ public record AnalysisCreateRequest(
         @NotNull(message = "低风险数量不能为空") @Min(0) Integer lowCount,
         String summary,
         String source,
-        @NotBlank(message = "分析结果不能为空") String resultJson
+        @NotBlank(message = "分析结果不能为空") String resultJson,
+        String contractJson,
+        String revisedContractJson,
+        String acceptedRiskIds
 ) {
 }

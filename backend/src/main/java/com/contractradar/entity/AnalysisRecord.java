@@ -20,6 +20,9 @@ public class AnalysisRecord {
     private String summary;
     private String source;
     private String resultJson;
+    private String acceptedRiskIds;
+    private String contractJson;
+    private String revisedContractJson;
     private LocalDateTime createdAt;
 
     public Long getId() {
@@ -100,6 +103,30 @@ public class AnalysisRecord {
 
     public void setResultJson(String resultJson) {
         this.resultJson = resultJson;
+    }
+
+    public String getAcceptedRiskIds() {
+        return acceptedRiskIds;
+    }
+
+    public void setAcceptedRiskIds(String acceptedRiskIds) {
+        this.acceptedRiskIds = acceptedRiskIds;
+    }
+
+    public String getContractJson() {
+        return contractJson;
+    }
+
+    public void setContractJson(String contractJson) {
+        this.contractJson = contractJson;
+    }
+
+    public String getRevisedContractJson() {
+        return revisedContractJson;
+    }
+
+    public void setRevisedContractJson(String revisedContractJson) {
+        this.revisedContractJson = revisedContractJson;
     }
 
     public LocalDateTime getCreatedAt() {

@@ -27,6 +27,9 @@ export interface BackendAnalysisRecord {
   summary: string;
   source: string;
   resultJson: string;
+  contractJson: string;
+  revisedContractJson: string;
+  acceptedRiskIds: string;
   createdAt: string;
 }
 
@@ -107,7 +110,8 @@ export class BackendService {
     return envelope.data;
   }
 
-  static async saveAnalysis(token: string, analysis: AnalysisResult): Promise<BackendAnalysisRecord> {
+  static async saveAnalysis(token: string, analysis: AnalysisResult, contractJson: string,
+                            revisedContractJson: string, acceptedRiskIds: string): Promise<BackendAnalysisRecord> {
     const body: string = JSON.stringify({
       contractName: analysis.contractName,
       overallScore: analysis.overallScore,
@@ -116,10 +120,29 @@ export class BackendService {
       lowCount: analysis.lowCount,
       summary: analysis.summary,
       source: analysis.source,
-      resultJson: JSON.stringify(analysis)
+      resultJson: JSON.stringify(analysis),
+      contractJson: contractJson,
+      revisedContractJson: revisedContractJson,
+      acceptedRiskIds: acceptedRiskIds
     });
     const text: string = await BackendService.request('/api/client/analyses',
       http.RequestMethod.POST, token, body);
+    const envelope: ApiEnvelope<BackendAnalysisRecord> =
+      JSON.parse(text) as ApiEnvelope<BackendAnalysisRecord>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data;
+  }
+
+  static async updateAnalysisProgress(token: string, id: string, acceptedRiskIds: string,
+                                      revisedContractJson: string): Promise<BackendAnalysisRecord> {
+    const body: string = JSON.stringify({
+      acceptedRiskIds: acceptedRiskIds,
+      revisedContractJson: revisedContractJson
+    });
+    const text: string = await BackendService.request('/api/client/analyses/' + id + '/progress',
+      http.RequestMethod.PUT, token, body);
     const envelope: ApiEnvelope<BackendAnalysisRecord> =
       JSON.parse(text) as ApiEnvelope<BackendAnalysisRecord>;
     if (envelope.code !== 0) {

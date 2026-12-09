@@ -78,6 +78,9 @@ export interface HistoryRecord {
   source: string;
   summary: string;
   resultJson: string;
+  contractJson: string;
+  revisedContractJson: string;
+  acceptedRiskIds: string;
 }
 
 export interface UserAccount {

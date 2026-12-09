@@ -6,6 +6,7 @@ import com.contractradar.common.ApiResponse;
 import com.contractradar.common.BizException;
 import com.contractradar.dto.AnalysisContextResponse;
 import com.contractradar.dto.AnalysisCreateRequest;
+import com.contractradar.dto.AnalysisProgressRequest;
 import com.contractradar.dto.FeedbackRequest;
 import com.contractradar.entity.AnalysisRecord;
 import com.contractradar.entity.AppUser;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -138,8 +140,25 @@ public class ClientController {
         record.setSummary(request.summary() == null ? "" : request.summary());
         record.setSource(StringUtils.hasText(request.source()) ? request.source() : "api");
         record.setResultJson(request.resultJson());
+        record.setContractJson(request.contractJson());
+        record.setRevisedContractJson(request.revisedContractJson());
+        record.setAcceptedRiskIds(request.acceptedRiskIds());
         record.setCreatedAt(LocalDateTime.now());
         analysisRecordMapper.insert(record);
+        return ApiResponse.ok(record);
+    }
+
+    @PutMapping("/analyses/{id}/progress")
+    public ApiResponse<AnalysisRecord> updateProgress(@PathVariable Long id,
+                                                      @RequestAttribute("appUser") AppUser user,
+                                                      @RequestBody AnalysisProgressRequest request) {
+        AnalysisRecord record = analysisRecordMapper.selectById(id);
+        if (record == null || !user.getId().equals(record.getUserId())) {
+            throw new BizException("分析记录不存在");
+        }
+        record.setAcceptedRiskIds(request.acceptedRiskIds());
+        record.setRevisedContractJson(request.revisedContractJson());
+        analysisRecordMapper.updateById(record);
         return ApiResponse.ok(record);
     }
 
