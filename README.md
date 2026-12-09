@@ -150,6 +150,42 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup-windows.ps1
 
 详细的手动步骤、缺失项和常见问题见 [WINDOWS.md](WINDOWS.md)。
 
+## 自动化测试
+
+后端测试使用内存 H2 和 MockMvc，不会修改本地 `backend/data`，也不会调用 DeepSeek：
+
+```bash
+cd backend
+./mvnw test
+```
+
+Windows：
+
+```cmd
+cd backend
+mvnw.cmd test
+```
+
+当前覆盖 14 个用例：
+
+- 客户端注册、登录、错误密码、注册格式校验
+- JWT 未登录拦截
+- 修改密码和旧密码校验
+- 管理员 `admin / 123456` 登录
+- 分析上下文接口
+- 历史记录保存、查询、进度更新、清空
+- 不同用户历史记录隔离
+- 客户端反馈写入和管理端读取
+- 风险报告 PDF、修订版合同 PDF 生成
+- AI Key 加密存储、掩码和重新解密
+
+构建检查：
+
+```bash
+cd admin-web && npm run build
+cd .. && hvigorw --mode module -p product=default -p buildMode=debug assembleHap --no-daemon
+```
+
 ## 管理端功能
 
 | 模块 | 功能 |
