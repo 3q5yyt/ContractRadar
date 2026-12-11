@@ -26,9 +26,12 @@ CREATE TABLE IF NOT EXISTS contract_template (
     name VARCHAR(128) NOT NULL,
     category VARCHAR(64),
     content TEXT,
+    template_json TEXT,
     status INT DEFAULT 1,
     updated_at DATETIME
 );
+
+ALTER TABLE contract_template ADD COLUMN IF NOT EXISTS template_json TEXT;
 
 CREATE TABLE IF NOT EXISTS risk_rule (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,

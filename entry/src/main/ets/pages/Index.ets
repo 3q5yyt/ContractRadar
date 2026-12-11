@@ -29,6 +29,7 @@ import {
   scoreColor,
   scoreLabel
 } from '../common/Theme';
+import { HomeReviewHero } from '../components/HomeReviewHero';
 import { SAMPLE_ANALYSIS, SAMPLE_CONTRACT } from '../data/SampleData';
 import {
   AnalysisContextData,
@@ -48,7 +49,7 @@ import { AiService } from '../service/AiService';
 import { AnalysisContextService } from '../service/AnalysisContextService';
 import { copyText } from '../service/ClipboardService';
 import { diffText } from '../service/DiffService';
-import { BackendService } from '../service/BackendService';
+import { AiAttachment, BackendService } from '../service/BackendService';
 import { HistoryPage, HistoryService } from '../service/HistoryService';
 import { buildReport } from '../service/ReportService';
 import { UserService } from '../service/UserService';
@@ -68,7 +69,8 @@ enum AppScreen {
   Profile,
   Feedback,
   Password,
-  DeleteAccount
+  DeleteAccount,
+  ExportTemplateSelection
 }
 
 interface ReportPdfNegotiation {
@@ -117,6 +119,7 @@ interface ContractPdfPayload {
   address: string;
   signedDate: string;
   source: string;
+  templateId?: number;
   clauses: ContractPdfClause[];
 }
 
@@ -243,6 +246,40 @@ function parseImportedContract(content: string): Contract {
   };
 }
 
+@Component
+struct UserAvatar {
+  @Prop avatarSize: number = 64;
+  @Prop avatarStyle: string = 'emerald';
+  @Prop initialText: string = '合';
+
+  getColor(): string {
+    if (this.avatarStyle === 'gold') {
+      return '#B6762A';
+    }
+    if (this.avatarStyle === 'blue') {
+      return '#356B72';
+    }
+    if (this.avatarStyle === 'rose') {
+      return '#A9524E';
+    }
+    return '#2F7D5B';
+  }
+
+  build() {
+    Stack() {
+      Text(this.initialText)
+        .fontSize(this.avatarSize * 0.38)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#FFFFFF')
+    }
+    .width(this.avatarSize)
+    .height(this.avatarSize)
+    .backgroundColor(this.getColor())
+    .borderRadius(this.avatarSize / 2)
+    .border({ width: 2, color: '#FFFFFF' })
+  }
+}
+
 @Entry
 @Component
 struct Index {
@@ -259,7 +296,6 @@ struct Index {
   @State historyTotal: number = 0;
   @State historyHasMore: boolean = false;
   @State historyLoading: boolean = false;
-  @State templates: ContractTemplateInfo[] = [];
   @State contextLoading: boolean = false;
   @State contextReady: boolean = false;
   @State reportText: string = '';
@@ -270,6 +306,7 @@ struct Index {
   @State loggedIn: boolean = false;
   @State sessionChecked: boolean = false;
   @State navWidth: number = 0;
+  @State navPressedTarget: number = -1;
   @State currentUser: UserAccount = { id: 0, username: '', nickname: '', phone: '', avatar: '' };
   @State authMode: string = 'login';
   @State loginUsername: string = '';
@@ -293,10 +330,15 @@ struct Index {
   @State passwordSubmitting: boolean = false;
   @State authLoading: boolean = false;
   @State importText: string = '';
+  @State importMode: string = 'choose';
   @State importing: boolean = false;
   @State attachmentBase64: string = '';
   @State attachmentName: string = '';
   @State attachmentMime: string = '';
+  @State imageAttachments: AiAttachment[] = [];
+  @State imagePicking: boolean = false;
+  @State imageRecognitionError: string = '';
+  @State imageAnalysisFailed: boolean = false;
   @State explainClauseId: string = '';
   @State explainClauseTitle: string = '';
   @State explainClauseText: string = '';
@@ -309,6 +351,11 @@ struct Index {
   @State explainFromRisk: boolean = false;
   @State pdfExporting: boolean = false;
   @State contractPdfExporting: boolean = false;
+  @State exportTemplates: ContractTemplateInfo[] = [];
+  @State exportTemplateLoading: boolean = false;
+  @State exportTemplateError: string = '';
+  @State selectedExportTemplateId: number = 0;
+  @State exportReturnScreen: AppScreen = AppScreen.Analysis;
   private timerId: number = -1;
   private explainTimerId: number = -1;
   private diffScroller: Scroller = new Scroller();
@@ -383,7 +430,7 @@ struct Index {
       index = 2;
     }
     const itemWidth: number = this.navWidth / 3;
-    return itemWidth * index + itemWidth / 2 - 23;
+    return itemWidth * index + 4;
   }
 
   startTimer(): void {
@@ -542,15 +589,8 @@ struct Index {
     try {
       const context = getContext(this) as common.UIAbilityContext;
       const data: AnalysisContextData | undefined = await AnalysisContextService.refresh(context);
-      if (data !== undefined) {
-        this.templates = data.templates;
-        this.contextReady = true;
-      } else {
-        this.templates = [];
-        this.contextReady = false;
-      }
+      this.contextReady = data !== undefined;
     } catch (error) {
-      this.templates = [];
       this.contextReady = false;
     } finally {
       this.contextLoading = false;
@@ -574,7 +614,6 @@ struct Index {
       this.currentUser = { id: 0, username: '', nickname: '', phone: '', avatar: '' };
       this.history = [];
       this.currentHistoryId = '';
-      this.templates = [];
       this.contextReady = false;
       AnalysisContextService.clear();
       this.analysis = SAMPLE_ANALYSIS;
@@ -690,7 +729,6 @@ struct Index {
     this.historyDays = 0;
     this.historyTotal = 0;
     this.historyHasMore = false;
-    this.templates = [];
     this.contextReady = false;
     AnalysisContextService.clear();
     this.analysis = SAMPLE_ANALYSIS;
@@ -921,13 +959,27 @@ struct Index {
   }
 
   openImport(): void {
-    if (this.contextLoading) {
-      // 正在加载管理端模板时，先进入页面显示加载状态。
-      this.screen = AppScreen.ImportContract;
-      return;
-    }
+    this.importMode = 'choose';
     this.loadAnalysisContext();
     this.screen = AppScreen.ImportContract;
+  }
+
+  chooseImportMode(mode: string): void {
+    this.importMode = mode;
+  }
+
+  backToImportModes(): void {
+    this.importMode = 'choose';
+  }
+
+  getImportModeTitle(): string {
+    if (this.importMode === 'file') {
+      return '上传合同文件';
+    }
+    if (this.importMode === 'images') {
+      return '上传合同图片';
+    }
+    return '粘贴合同正文';
   }
 
   getFileMime(fileName: string): string {
@@ -953,6 +1005,105 @@ struct Index {
     return 'image/jpeg';
   }
 
+  async pickContractImages(): Promise<void> {
+    if (this.importing || this.imagePicking) {
+      return;
+    }
+    this.imagePicking = true;
+    try {
+      const imagePicker = new picker.PhotoViewPicker();
+      const options = new picker.PhotoSelectOptions();
+      const remaining: number = 8 - this.imageAttachments.length;
+      if (remaining <= 0) {
+        promptAction.showToast({ message: '最多选择 8 张合同图片' });
+        return;
+      }
+      options.maxSelectNumber = remaining;
+      options.MIMEType = picker.PhotoViewMIMETypes.IMAGE_TYPE;
+      const result: picker.PhotoSelectResult = await imagePicker.select(options);
+      const uris: string[] = result.photoUris;
+      const oldCount: number = this.imageAttachments.length;
+      const next: AiAttachment[] = this.imageAttachments.slice();
+      let totalBytes: number = 0;
+      for (const image of next) {
+        const padding: number = image.base64.endsWith('==') ? 2 : (image.base64.endsWith('=') ? 1 : 0);
+        totalBytes += image.base64.length * 3 / 4 - padding;
+      }
+      for (const uri of uris) {
+        if (next.length >= 8) {
+          break;
+        }
+        const lastSlash: number = uri.lastIndexOf('/');
+        const fileName: string = decodeURIComponent(lastSlash >= 0 ? uri.substring(lastSlash + 1) : uri);
+        const file: fileIo.File = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
+        try {
+          const stat: fileIo.Stat = fileIo.statSync(file.fd);
+          if (stat.size <= 0 || stat.size > 10 * 1024 * 1024) {
+            throw new Error(fileName + ' 大小超出限制（每张图片不超过 10 MB）');
+          }
+          totalBytes += stat.size;
+          if (totalBytes > 20 * 1024 * 1024) {
+            throw new Error('合同图片合计不能超过 20 MB');
+          }
+          const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
+          if (fileIo.readSync(file.fd, buffer) !== stat.size) {
+            throw new Error(fileName + ' 未能完整读取');
+          }
+          next.push({
+            base64: new util.Base64Helper().encodeToStringSync(new Uint8Array(buffer)),
+            name: fileName,
+            mime: this.getFileMime(fileName)
+          });
+        } finally {
+          fileIo.closeSync(file);
+        }
+      }
+      if (uris.length > 0) {
+        this.imageAttachments = next;
+        this.attachmentBase64 = '';
+        this.attachmentName = '';
+        this.attachmentMime = '';
+        this.importText = '';
+        this.imageRecognitionError = '';
+        promptAction.showToast({ message: '已添加 ' + (next.length - oldCount).toString() + ' 张合同图片' });
+      }
+    } catch (error) {
+      promptAction.showToast({ message: '图片读取失败：' + (error as Error).message });
+    } finally {
+      this.imagePicking = false;
+    }
+  }
+
+  removeContractImage(index: number): void {
+    this.imageAttachments = this.imageAttachments.filter((_item: AiAttachment, itemIndex: number) =>
+      itemIndex !== index);
+    if (this.imageAttachments.length === 0) {
+      this.imageRecognitionError = '';
+      this.imageAnalysisFailed = false;
+    }
+  }
+
+  moveContractImage(index: number, direction: number): void {
+    const target: number = index + direction;
+    if (target < 0 || target >= this.imageAttachments.length) {
+      return;
+    }
+    const next: AiAttachment[] = this.imageAttachments.slice();
+    const current: AiAttachment = next[index];
+    next[index] = next[target];
+    next[target] = current;
+    this.imageAttachments = next;
+  }
+
+  clearAttachments(): void {
+    this.attachmentBase64 = '';
+    this.attachmentName = '';
+    this.attachmentMime = '';
+    this.imageAttachments = [];
+    this.imageRecognitionError = '';
+    this.imageAnalysisFailed = false;
+  }
+
   async pickContractFile(): Promise<void> {
     if (this.importing) {
       return;
@@ -963,7 +1114,7 @@ struct Index {
       const documentPicker = new picker.DocumentViewPicker(context);
       const options = new picker.DocumentSelectOptions();
       options.maxSelectNumber = 1;
-      options.fileSuffixFilters = ['.txt', '.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png', '.webp'];
+      options.fileSuffixFilters = ['.txt', '.pdf', '.doc', '.docx'];
       const uris: string[] = await documentPicker.select(options);
       if (uris.length === 0) {
         return;
@@ -983,11 +1134,11 @@ struct Index {
         if (lower.endsWith('.txt')) {
           const decoder = new util.TextDecoder('utf-8');
           this.importText = decoder.decodeToString(new Uint8Array(buffer));
-          this.attachmentBase64 = '';
-          this.attachmentName = '';
-          this.attachmentMime = '';
+          this.clearAttachments();
           promptAction.showToast({ message: '文本合同读取成功，请确认后开始审查' });
         } else {
+          this.clearAttachments();
+          this.imageRecognitionError = '';
           this.attachmentBase64 = new util.Base64Helper().encodeToStringSync(new Uint8Array(buffer));
           this.attachmentName = fileName;
           this.attachmentMime = this.getFileMime(fileName);
@@ -1005,14 +1156,37 @@ struct Index {
   }
 
   importAndAnalyze(): void {
-    if (this.attachmentBase64.length > 0) {
-      const dot: number = this.attachmentName.lastIndexOf('.');
-      const name: string = dot > 0 ? this.attachmentName.substring(0, dot) : this.attachmentName;
+    if (this.importMode === 'images' && this.imageAttachments.length > 0) {
+      const firstName: string = this.imageAttachments[0].name;
+      const dot: number = firstName.lastIndexOf('.');
+      const contractName: string = dot > 0 ? firstName.substring(0, dot) : firstName;
+      this.contract = {
+        id: 'attachment_' + Date.now().toString(),
+        name: contractName.length > 0 ? contractName : '导入的合同',
+        parties: '上传图片合同',
+        address: this.imageAttachments.length.toString() + ' 页图片',
+        signedDate: '',
+        clauses: [{ id: 'c1', title: '图片合同', text: '合同内容由 AI 按页面顺序提取。',
+          explanation: '多页图片合同由视觉模型连续识别。' }]
+      };
+      this.analysis = SAMPLE_ANALYSIS;
+      this.acceptedRiskIds = [];
+      this.showAllClauses = false;
+      this.imageRecognitionError = '';
+      this.imageAnalysisFailed = false;
+      promptAction.showToast({ message: '开始按页面顺序识别合同' });
+      this.startAnalysis();
+      return;
+    }
+    if (this.importMode === 'file' && this.attachmentBase64.length > 0) {
+      const sourceName: string = this.attachmentName;
+      const dot: number = sourceName.lastIndexOf('.');
+      const name: string = dot > 0 ? sourceName.substring(0, dot) : sourceName;
       this.contract = {
         id: 'attachment_' + Date.now().toString(),
         name: name.length > 0 ? name : '导入的合同',
         parties: '上传文件',
-        address: this.attachmentName,
+        address: sourceName,
         signedDate: '',
         clauses: [{
           id: 'c1',
@@ -1029,6 +1203,10 @@ struct Index {
       return;
     }
 
+    if (this.importMode !== 'text') {
+      promptAction.showToast({ message: '请先选择要审查的合同内容' });
+      return;
+    }
     const text: string = this.importText.trim();
     if (text.length < 20) {
       promptAction.showToast({ message: '请粘贴或上传完整的合同文本' });
@@ -1039,9 +1217,7 @@ struct Index {
       promptAction.showToast({ message: '未识别到合同条款，请检查文本内容' });
       return;
     }
-    this.attachmentBase64 = '';
-    this.attachmentName = '';
-    this.attachmentMime = '';
+    this.clearAttachments();
     this.contract = imported;
     this.analysis = SAMPLE_ANALYSIS;
     this.acceptedRiskIds = [];
@@ -1050,57 +1226,13 @@ struct Index {
     this.startAnalysis();
   }
 
-  useSampleAndAnalyze(): void {
-    this.contract = SAMPLE_CONTRACT;
-    this.analysis = SAMPLE_ANALYSIS;
-    this.acceptedRiskIds = [];
-    this.showAllClauses = false;
-    this.importText = '';
-    this.attachmentBase64 = '';
-    this.attachmentName = '';
-    this.attachmentMime = '';
-    this.startAnalysis();
-  }
-
-  useTemplateAndAnalyze(template: ContractTemplateInfo): void {
-    if (template.content.trim().length < 20) {
-      promptAction.showToast({ message: '该模板内容不完整，请先在管理端补充条款' });
-      return;
-    }
-    const imported: Contract = parseImportedContract(template.content);
-    if (imported.clauses.length === 0) {
-      promptAction.showToast({ message: '未从模板中识别到条款' });
-      return;
-    }
-    imported.id = 'template_' + template.id.toString();
-    imported.name = template.name;
-    this.contract = imported;
-    this.analysis = SAMPLE_ANALYSIS;
-    this.acceptedRiskIds = [];
-    this.showAllClauses = false;
-    this.importText = '';
-    this.attachmentBase64 = '';
-    this.attachmentName = '';
-    this.attachmentMime = '';
-    promptAction.showToast({ message: '已应用模板：' + template.name });
-    this.startAnalysis();
-  }
-
-  getTemplateClauseCount(template: ContractTemplateInfo): number {
-    return parseImportedContract(template.content).clauses.length;
-  }
-
-  isTemplateUsable(template: ContractTemplateInfo): boolean {
-    return template.content.trim().length >= 80;
-  }
-
   startAnalysis(): void {
     if (!this.loggedIn) {
       promptAction.showToast({ message: '请先登录后开始审查' });
       this.screen = AppScreen.Profile;
       return;
     }
-    if (this.attachmentBase64.length > 0) {
+    if (this.attachmentBase64.length > 0 || this.imageAttachments.length > 0) {
       this.startFileAnalysis();
       return;
     }
@@ -1123,6 +1255,7 @@ struct Index {
     const base64: string = this.attachmentBase64;
     const attachmentName: string = this.attachmentName;
     const attachmentMime: string = this.attachmentMime;
+    const imageAttachments: AiAttachment[] = this.imageAttachments.slice();
     const placeholder: Contract = this.contract;
     this.acceptedRiskIds = [];
     this.currentHistoryId = '';
@@ -1131,23 +1264,35 @@ struct Index {
     this.screen = AppScreen.Analysis;
     this.startTimer();
     try {
-      const extracted: Contract = await AiService.extractContractFromFile(placeholder.name, context,
-        base64, attachmentName, attachmentMime);
+      let extracted: Contract;
+      if (imageAttachments.length > 0) {
+        extracted = await AiService.extractContractFromImages(placeholder.name, context, imageAttachments);
+      } else {
+        extracted = await AiService.extractContractFromFile(placeholder.name, context,
+          base64, attachmentName, attachmentMime);
+      }
       this.contract = extracted;
-      this.attachmentBase64 = '';
-      this.attachmentName = '';
-      this.attachmentMime = '';
+      this.clearAttachments();
       this.preparingContract = false;
       const result: AnalysisResult = await AiService.analyze(extracted, context);
       this.finishAnalysis(result);
     } catch (error) {
       this.preparingContract = false;
       try {
-        const result: AnalysisResult = await AiService.analyzeFile(placeholder, context,
-          base64, attachmentName, attachmentMime);
-        this.finishAnalysis(result);
+        if (imageAttachments.length > 0) {
+          const result: AnalysisResult = await AiService.analyzeImageFiles(placeholder, context, imageAttachments);
+          this.imageRecognitionError = '未能提取完整条款，当前结果为图片直接分析；可返回调整顺序后重新识别。';
+          this.finishAnalysis(result);
+          return;
+        } else {
+          const result: AnalysisResult = await AiService.analyzeFile(placeholder, context,
+            base64, attachmentName, attachmentMime);
+          this.finishAnalysis(result);
+        }
       } catch (fallbackError) {
-        this.finishAnalysis(SAMPLE_ANALYSIS);
+          this.imageRecognitionError = (error as Error).message;
+          this.imageAnalysisFailed = true;
+          this.finishAnalysis(SAMPLE_ANALYSIS);
       }
     }
   }
@@ -1157,6 +1302,9 @@ struct Index {
     this.analysis = result;
     this.analyzing = false;
     this.preparingContract = false;
+    if (this.imageAnalysisFailed) {
+      return;
+    }
     this.saveHistory();
   }
 
@@ -1175,6 +1323,8 @@ struct Index {
     this.currentHistoryId = record.id;
     this.selectedRiskId = '';
     this.showAllClauses = false;
+    this.imageAnalysisFailed = false;
+    this.imageRecognitionError = '';
     this.screen = AppScreen.Analysis;
   }
 
@@ -1254,6 +1404,11 @@ struct Index {
   back(): void {
     if (this.screen === AppScreen.ClauseExplain) {
       this.stopExplainTyping();
+    }
+    if (this.screen === AppScreen.ExportTemplateSelection) {
+      this.screen = this.exportReturnScreen;
+      this.selectedExportTemplateId = 0;
+      return;
     }
     if (this.screen === AppScreen.Feedback || this.screen === AppScreen.Password ||
       this.screen === AppScreen.DeleteAccount) {
@@ -1622,7 +1777,61 @@ struct Index {
     });
   }
 
-  async exportRevisedContractPdf(): Promise<void> {
+  private startExportFlow(returnScreen: AppScreen): void {
+    if (this.contractPdfExporting || this.exportTemplateLoading) {
+      return;
+    }
+    if (this.getAcceptedRisks().length === 0) {
+      promptAction.showToast({ message: '先接受至少一条修改建议' });
+      return;
+    }
+    if (this.isChangesOnlyContract()) {
+      this.exportRevisedContractPdf();
+      return;
+    }
+    this.openExportTemplateSelection(returnScreen);
+  }
+
+  async openExportTemplateSelection(returnScreen: AppScreen): Promise<void> {
+    this.selectedExportTemplateId = 0;
+    this.exportReturnScreen = returnScreen;
+    this.exportTemplateLoading = true;
+    this.exportTemplateError = '';
+    this.exportTemplates = [];
+    this.screen = AppScreen.ExportTemplateSelection;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const token: string = await UserService.getToken(context);
+      if (token.length === 0) {
+        throw new Error('请先登录');
+      }
+      const templates: ContractTemplateInfo[] = await BackendService.listContractTemplates(token);
+      this.exportTemplates = templates.filter((template: ContractTemplateInfo) =>
+        this.isExportTemplateReady(template));
+      if (this.exportTemplates.length === 0) {
+        this.exportTemplateError = '后台暂时没有可用于导出的结构模板。请选择“标准排版导出”继续。';
+      }
+    } catch (error) {
+      this.exportTemplateError = '读取合同模板失败：' + (error as Error).message;
+    } finally {
+      this.exportTemplateLoading = false;
+    }
+  }
+
+  isExportTemplateReady(template: ContractTemplateInfo): boolean {
+    if (template.templateJson === undefined || template.templateJson === null || template.templateJson.length === 0) {
+      return false;
+    }
+    try {
+      const parsed = JSON.parse(template.templateJson) as Object;
+      const sections = (parsed as Record<string, Array<Record<string, string>>>).sections;
+      return sections !== undefined && sections.length > 0;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  async exportRevisedContractPdf(templateId: number = 0): Promise<void> {
     if (this.contractPdfExporting) {
       return;
     }
@@ -1692,6 +1901,9 @@ struct Index {
         source: changesOnly ? 'changes' : 'full',
         clauses: clauses
       };
+      if (!changesOnly && templateId > 0) {
+        payload.templateId = templateId;
+      }
       const pdfBuffer: ArrayBuffer = await BackendService.exportRevisedContractPdf(token, JSON.stringify(payload));
       const documentPicker = new picker.DocumentViewPicker(context);
       const options = new picker.DocumentSaveOptions();
@@ -1768,6 +1980,8 @@ struct Index {
           this.PasswordScreen()
         } else if (this.screen === AppScreen.DeleteAccount) {
           this.DeleteAccountScreen()
+        } else if (this.screen === AppScreen.ExportTemplateSelection) {
+          this.ExportTemplateSelectionScreen()
         } else {
           this.HistoryScreen()
         }
@@ -1902,21 +2116,6 @@ struct Index {
   }
 
   @Builder
-  UserAvatar(size: number, style: string) {
-    Stack() {
-      Text(this.getAvatarInitial())
-        .fontSize(size * 0.38)
-        .fontWeight(FontWeight.Bold)
-        .fontColor('#FFFFFF')
-    }
-    .width(size)
-    .height(size)
-    .backgroundColor(this.getAvatarColor(style))
-    .borderRadius(size / 2)
-    .border({ width: 2, color: '#FFFFFF' })
-  }
-
-  @Builder
   AvatarOption(style: string) {
     Stack() {
       Text(this.getAvatarInitial())
@@ -1955,146 +2154,108 @@ struct Index {
           }
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
-          Stack() {
-            this.UserAvatar(48, this.currentUser.avatar)
-          }
-          .width(48)
-          .height(48)
-          .borderRadius(24)
-          .shadow({ radius: 10, color: '#18000000', offsetY: 4 })
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
 
-        Stack({ alignContent: Alignment.BottomStart }) {
-          Image($r('app.media.hero_home'))
-            .width('100%')
-            .height('100%')
-            .objectFit(ImageFit.Cover)
+        HomeReviewHero({
+          onReview: () => this.openImport(),
+          onGuide: () => this.openGuide()
+        })
+          .margin({ top: 18 })
+
+        if (this.history.length > 0) {
           Column() {
-            Text('AI 智能审查')
-              .fontSize(10)
-              .fontColor(COLOR_CREAM)
-              .backgroundColor('#22FFFFFF')
-              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-              .borderRadius(10)
-            Text('AI 合同风险审查')
-              .fontSize(22)
-              .fontWeight(FontWeight.Bold)
-              .fontColor('#FFFFFF')
-              .margin({ top: 10 })
-            Text('押金 · 违约金 · 维修责任 · 提前解约')
-              .fontSize(10)
-              .fontColor('#C9D9D3')
-              .margin({ top: 7 })
             Row() {
-              Button('开始审查')
-                .height(42)
-                .fontSize(14)
-                .fontColor(COLOR_NAVY)
-                .backgroundColor('#FFFFFF')
-                .borderRadius(21)
-                .onClick(() => this.openImport())
-              Button('审查说明')
-                .height(42)
-                .fontSize(13)
-                .fontColor('#FFFFFF')
-                .backgroundColor('#D91E5149')
-                .border({ width: 1, color: '#66FFFFFF' })
-                .borderRadius(21)
-                .margin({ left: 9 })
-                .onClick(() => this.openGuide())
-            }
-            .margin({ top: 16 })
-          }
-          .width('57%')
-          .alignItems(HorizontalAlign.Start)
-          .padding({ left: 20, right: 8, top: 18, bottom: 18 })
-        }
-        .width('100%')
-        .height(246)
-        .borderRadius(24)
-        .clip(true)
-        .margin({ top: 18 })
-        .shadow({ radius: 18, color: '#1A123B36', offsetY: 8 })
-
-        Column() {
-          Row() {
-            Text('待审查合同')
-              .fontSize(12)
-              .fontColor(COLOR_SECONDARY)
-            Blank()
-            Text(this.contract.id === SAMPLE_CONTRACT.id ? '标准合同' : '已导入')
-              .fontSize(10)
-              .fontColor(COLOR_NAVY)
-              .backgroundColor(COLOR_SOFT)
-              .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-              .borderRadius(10)
-          }
-          .width('100%')
-
-          Row() {
-            Image($r('app.media.contract_thumb'))
-              .width(62)
-              .height(78)
-              .objectFit(ImageFit.Contain)
-            Column() {
-              Text(this.contract.name)
-                .fontSize(18)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(COLOR_TEXT)
-              Text(this.contract.parties)
-                .fontSize(10)
+              Text('最近一次审查')
+                .fontSize(12)
                 .fontColor(COLOR_SECONDARY)
-                .lineHeight(16)
-                .margin({ top: 5 })
-              Text(this.contract.address)
-                .fontSize(9)
-                .fontColor(COLOR_MUTED)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .margin({ top: 3 })
-              Row() {
-                Text(this.attachmentBase64.length > 0
-                  ? 'AI 文件解析'
-                  : this.contract.clauses.length.toString() + ' 条条款')
+              Blank()
+              Text(this.history[0].source.length > 0 ? this.history[0].source : '已完成')
+                .fontSize(10)
+                .fontColor(COLOR_NAVY)
+                .backgroundColor(COLOR_SOFT)
+                .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                .borderRadius(10)
+            }
+            .width('100%')
+
+            Row() {
+              Image($r('app.media.contract_thumb'))
+                .width(62)
+                .height(78)
+                .objectFit(ImageFit.Contain)
+              Column() {
+                Text(this.history[0].contractName)
+                  .fontSize(18)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(COLOR_TEXT)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text(this.history[0].analyzedAt)
                   .fontSize(10)
                   .fontColor(COLOR_SECONDARY)
-                Text('·')
-                  .fontSize(10)
-                  .fontColor(COLOR_MUTED)
-                  .margin({ left: 5, right: 5 })
-                Text(this.analysis.risks.length.toString() + ' 个风险点')
-                  .fontSize(10)
-                  .fontColor(COLOR_RED)
+                  .margin({ top: 6 })
+                Row() {
+                  Text('安全分 ' + this.history[0].score.toString())
+                    .fontSize(10)
+                    .fontColor(COLOR_NAVY)
+                  Text('·')
+                    .fontSize(10)
+                    .fontColor(COLOR_MUTED)
+                    .margin({ left: 5, right: 5 })
+                  Text((this.history[0].highCount + this.history[0].mediumCount +
+                    this.history[0].lowCount).toString() + ' 个风险点')
+                    .fontSize(10)
+                    .fontColor(COLOR_RED)
+                }
+                .margin({ top: 8 })
               }
-              .margin({ top: 6 })
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+              .margin({ left: 12 })
             }
-            .layoutWeight(1)
-            .alignItems(HorizontalAlign.Start)
-            .margin({ left: 12 })
+            .width('100%')
+            .margin({ top: 10 })
+            .onClick(() => this.openHistory(this.history[0]))
+
+            Text('查看最近一次审查结果 ›')
+              .fontSize(11)
+              .fontColor(COLOR_NAVY)
+              .margin({ top: 12 })
+              .onClick(() => this.openHistory(this.history[0]))
           }
           .width('100%')
-          .margin({ top: 10 })
-
-          Button('开始审查')
-            .width('100%')
-            .height(46)
-            .fontSize(15)
-            .fontWeight(FontWeight.Medium)
-            .fontColor('#FFFFFF')
-            .backgroundColor(COLOR_NAVY)
-            .borderRadius(23)
-            .margin({ top: 14 })
-            .onClick(() => this.openImport())
+          .alignItems(HorizontalAlign.Start)
+          .backgroundColor(COLOR_CARD)
+          .padding(16)
+          .borderRadius(20)
+          .margin({ top: 14 })
+          .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
+        } else {
+          Column() {
+            Text('还没有审查记录')
+              .fontSize(16)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(COLOR_TEXT)
+            Text('导入一份租房合同后，最近一次审查结果会显示在这里。')
+              .fontSize(11)
+              .fontColor(COLOR_SECONDARY)
+              .lineHeight(17)
+              .margin({ top: 7 })
+            Text('请使用上方“开始审查”导入合同')
+              .fontSize(11)
+              .fontColor(COLOR_NAVY)
+              .margin({ top: 12 })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .backgroundColor(COLOR_CARD)
+          .padding(18)
+          .borderRadius(20)
+          .margin({ top: 14 })
+          .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
         }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        .backgroundColor(COLOR_CARD)
-        .padding(16)
-        .borderRadius(20)
-        .margin({ top: 14 })
-        .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
 
         Row() {
           this.QuickAction($r('app.media.tab_history_on'), '历史记录', '查看已分析合同', 'history', true)
@@ -2173,117 +2334,309 @@ struct Index {
   }
 
   @Builder
+  ImportModeChooser() {
+    Column() {
+      Row() {
+        Column() {
+          Text('文件')
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(COLOR_NAVY)
+          Text('TXT · PDF · Word')
+            .fontSize(12)
+            .fontColor(COLOR_SECONDARY)
+            .margin({ top: 4 })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        Text('›')
+          .fontSize(26)
+          .fontColor(COLOR_MUTED)
+      }
+      .width('100%')
+      .backgroundColor(COLOR_CARD)
+      .padding(20)
+      .constraintSize({ minHeight: 100 })
+      .borderRadius(18)
+      .onClick(() => this.chooseImportMode('file'))
+
+      Row() {
+        Column() {
+          Text('多页合同图片')
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(COLOR_NAVY)
+          Text('JPG · PNG · WebP，最多 8 张，可调整页序')
+            .fontSize(12)
+            .fontColor(COLOR_SECONDARY)
+            .margin({ top: 4 })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        Text('›')
+          .fontSize(26)
+          .fontColor(COLOR_MUTED)
+      }
+      .width('100%')
+      .backgroundColor(COLOR_CARD)
+      .padding(20)
+      .constraintSize({ minHeight: 100 })
+      .borderRadius(18)
+      .margin({ top: 14 })
+      .onClick(() => this.chooseImportMode('images'))
+
+      Row() {
+        Column() {
+          Text('粘贴合同正文')
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(COLOR_NAVY)
+          Text('直接粘贴完整合同文本后开始审查')
+            .fontSize(12)
+            .fontColor(COLOR_SECONDARY)
+            .margin({ top: 4 })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        Text('›')
+          .fontSize(26)
+          .fontColor(COLOR_MUTED)
+      }
+      .width('100%')
+      .backgroundColor(COLOR_CARD)
+      .padding(20)
+      .constraintSize({ minHeight: 100 })
+      .borderRadius(18)
+      .margin({ top: 14 })
+      .onClick(() => this.chooseImportMode('text'))
+
+    }
+    .width('100%')
+    .margin({ top: 12 })
+  }
+
+  @Builder
   ImportContractScreen() {
     Column() {
       this.TopBar('导入合同', true)
+      Row() {
+        Column() {
+          Text(this.importMode === 'choose' ? '选择导入方式' : this.getImportModeTitle())
+            .fontSize(21)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(COLOR_TEXT)
+          Text(this.importMode === 'choose'
+            ? '选择文件、图片或粘贴合同正文，进入后只显示对应的导入内容。'
+            : '先导入合同，再开始审查。返回选择其他方式不会清除当前内容。')
+            .fontSize(11)
+            .fontColor(COLOR_SECONDARY)
+            .lineHeight(17)
+            .margin({ top: 6 })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        Image($r('app.media.contract_thumb'))
+          .width(58)
+          .height(74)
+          .objectFit(ImageFit.Contain)
+      }
+      .width('calc(100% - 32vp)')
+      .backgroundColor(COLOR_CARD)
+      .padding(18)
+      .borderRadius(22)
+      .alignItems(VerticalAlign.Center)
+      .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
+      .margin({ left: 16, right: 16, top: 12 })
       Scroll() {
         Column() {
-          Row() {
-            Column() {
-              Text('先导入合同，再开始审查')
-                .fontSize(21)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(COLOR_TEXT)
-              Text('支持 TXT、PDF、Word、JPG、PNG，也可以直接粘贴文本。')
-                .fontSize(11)
-                .fontColor(COLOR_SECONDARY)
-                .lineHeight(17)
-                .margin({ top: 6 })
-            }
-            .layoutWeight(1)
-            .alignItems(HorizontalAlign.Start)
-            Image($r('app.media.contract_thumb'))
-              .width(58)
-              .height(74)
-              .objectFit(ImageFit.Contain)
-          }
-          .width('100%')
-          .backgroundColor(COLOR_CARD)
-          .padding(18)
-          .borderRadius(22)
-          .alignItems(VerticalAlign.Center)
-          .shadow({ radius: 14, color: '#0D123B36', offsetY: 5 })
-
-          if (this.contextLoading) {
+          if (this.importMode === 'choose') {
+            this.ImportModeChooser()
+          } else {
             Row() {
-              LoadingProgress()
-                .width(20)
-                .height(20)
-                .color(COLOR_NAVY)
-              Text('正在读取管理端合同模板…')
-                .fontSize(11)
-                .fontColor(COLOR_SECONDARY)
-                .margin({ left: 9 })
+              Text('‹ 选择其他导入方式')
+                .fontSize(12)
+                .fontColor(COLOR_NAVY)
+                .padding({ top: 8, bottom: 8, right: 12 })
+                .onClick(() => this.backToImportModes())
+              Blank()
+            }
+            .width('100%')
+            .margin({ top: 10 })
+
+          if (this.importMode === 'file') {
+            Column() {
+              Row() {
+                Stack() {
+                  Text('FILE')
+                    .fontSize(9)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(COLOR_NAVY)
+                }
+                .width(42)
+                .height(42)
+                .backgroundColor(COLOR_SOFT)
+                .borderRadius(13)
+                Column() {
+                  Text('从文件导入')
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(COLOR_TEXT)
+                  Text('支持 TXT、PDF、Word 文件。')
+                    .fontSize(10)
+                    .fontColor(COLOR_SECONDARY)
+                    .margin({ top: 4 })
+                }
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Start)
+                .margin({ left: 11 })
+              }
+              .width('100%')
+              Button(this.importing ? '读取中...' : '选择合同文件')
+                .width('100%')
+                .height(44)
+                .fontSize(13)
+                .fontColor(COLOR_NAVY)
+                .backgroundColor(COLOR_SOFT)
+                .borderRadius(22)
+                .margin({ top: 14 })
+                .enabled(!this.importing)
+                .onClick(() => this.pickContractFile())
+
+              if (this.attachmentName.length > 0) {
+                Row() {
+                  Text('已选择：' + this.attachmentName)
+                    .fontSize(10)
+                    .fontColor(COLOR_GREEN)
+                    .layoutWeight(1)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text('移除')
+                    .fontSize(10)
+                    .fontColor(COLOR_RED)
+                    .margin({ left: 8 })
+                    .onClick(() => this.clearAttachments())
+                }
+                .width('100%')
+                .backgroundColor(COLOR_GREEN_BG)
+                .padding({ left: 10, right: 10, top: 7, bottom: 7 })
+                .borderRadius(10)
+                .margin({ top: 10 })
+              }
+
+              Button(this.attachmentBase64.length > 0 ? '解析文件并开始审查' : '请选择合同文件')
+                .width('100%')
+                .height(46)
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#FFFFFF')
+                .backgroundColor(COLOR_NAVY)
+                .borderRadius(23)
+                .margin({ top: 12 })
+                .enabled(this.attachmentBase64.length > 0)
+                .onClick(() => this.importAndAnalyze())
             }
             .width('100%')
             .backgroundColor(COLOR_CARD)
-            .padding({ left: 16, right: 16, top: 13, bottom: 13 })
-            .borderRadius(16)
-            .margin({ top: 10 })
-          } else if (this.templates.length > 0) {
+            .padding(16)
+            .borderRadius(20)
+            .margin({ top: 12 })
+            .alignItems(HorizontalAlign.Start)
+            .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+          } else if (this.importMode === 'images') {
             Column() {
-              Row() {
-                Text('标准合同模板')
-                  .fontSize(15)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(COLOR_TEXT)
-                Blank()
-                Text('管理端维护')
-                  .fontSize(9)
-                  .fontColor(COLOR_GREEN)
-                  .backgroundColor(COLOR_GREEN_BG)
-                  .padding({ left: 7, right: 7, top: 3, bottom: 3 })
-                  .borderRadius(9)
-              }
-              .width('100%')
-              Text('选择模板后直接开始审查，模板条款会作为审查对象。')
+              Text('多页合同图片')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(COLOR_TEXT)
+              Text('支持 JPG、PNG、WebP，最多 8 张；可按合同页序调整。')
                 .fontSize(10)
                 .fontColor(COLOR_SECONDARY)
-                .margin({ top: 5 })
+                .margin({ top: 4 })
 
-              ForEach(this.templates, (template: ContractTemplateInfo) => {
-                Row() {
-                  Stack() {
-                    Text('模板')
-                      .fontSize(9)
-                      .fontColor(COLOR_NAVY)
-                      .fontWeight(FontWeight.Bold)
-                  }
-                  .width(38)
-                  .height(38)
-                  .backgroundColor(COLOR_SOFT_SAND)
-                  .borderRadius(12)
-                  Column() {
-                    Text(template.name)
-                      .fontSize(13)
+              Button(this.imagePicking ? '读取图片中...' : '选择或追加合同图片')
+                .width('100%')
+                .height(44)
+                .fontSize(13)
+                .fontColor(COLOR_NAVY)
+                .backgroundColor(COLOR_SOFT_SAND)
+                .borderRadius(22)
+                .margin({ top: 14 })
+                .enabled(!this.imagePicking && !this.importing)
+                .onClick(() => this.pickContractImages())
+
+              if (this.imageAttachments.length > 0) {
+                Column() {
+                  Row() {
+                    Text('图片页面顺序')
+                      .fontSize(12)
                       .fontWeight(FontWeight.Medium)
                       .fontColor(COLOR_TEXT)
-                      .maxLines(1)
-                      .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    Text((template.category.length > 0 ? template.category : '租房合同') + ' · ' +
-                      this.getTemplateClauseCount(template).toString() + ' 条条款')
-                      .fontSize(9)
+                    Blank()
+                    Text(this.imageAttachments.length.toString() + ' / 8')
+                      .fontSize(10)
                       .fontColor(COLOR_SECONDARY)
-                      .margin({ top: 3 })
                   }
-                  .layoutWeight(1)
-                  .alignItems(HorizontalAlign.Start)
-                  .margin({ left: 10 })
-                  Text(this.isTemplateUsable(template) ? '使用' : '待完善')
-                    .fontSize(11)
-                    .fontColor(this.isTemplateUsable(template) ? COLOR_NAVY : COLOR_MUTED)
-                    .fontWeight(FontWeight.Medium)
+                  .width('100%')
+                  ForEach(this.imageAttachments, (image: AiAttachment, index: number) => {
+                    Row() {
+                      Text('第 ' + (index + 1).toString() + ' 页')
+                        .fontSize(10)
+                        .fontColor(COLOR_NAVY)
+                        .width(48)
+                      Text(image.name)
+                        .fontSize(10)
+                        .fontColor(COLOR_GREEN)
+                        .layoutWeight(1)
+                        .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      Text('↑')
+                        .fontSize(14)
+                        .fontColor(index > 0 ? COLOR_NAVY : COLOR_MUTED)
+                        .padding({ left: 7, right: 7 })
+                        .onClick(() => this.moveContractImage(index, -1))
+                      Text('↓')
+                        .fontSize(14)
+                        .fontColor(index < this.imageAttachments.length - 1 ? COLOR_NAVY : COLOR_MUTED)
+                        .padding({ left: 7, right: 7 })
+                        .onClick(() => this.moveContractImage(index, 1))
+                      Text('移除')
+                        .fontSize(10)
+                        .fontColor(COLOR_RED)
+                        .margin({ left: 4 })
+                        .onClick(() => this.removeContractImage(index))
+                    }
+                    .width('100%')
+                    .padding({ top: 8, bottom: 8 })
+                  }, (image: AiAttachment, index: number) => image.name + index.toString())
                 }
                 .width('100%')
-                .padding({ top: 9, bottom: 9 })
-                .onClick(() => {
-                  if (this.isTemplateUsable(template)) {
-                    this.useTemplateAndAnalyze(template);
-                  } else {
-                    promptAction.showToast({ message: '模板正文待管理端补充，暂不能用于审查' });
-                  }
-                })
-              }, (template: ContractTemplateInfo) => template.id.toString())
+                .backgroundColor(COLOR_GREEN_BG)
+                .padding({ left: 10, right: 10, top: 9, bottom: 9 })
+                .borderRadius(12)
+                .margin({ top: 10 })
+
+                if (this.imageRecognitionError.length > 0) {
+                  Text('上次识别未完成：' + this.imageRecognitionError)
+                    .fontSize(10)
+                    .fontColor(COLOR_RED)
+                    .margin({ top: 6 })
+                  Text('调整页面顺序或移除不清晰图片后，可重新识别。')
+                    .fontSize(10)
+                    .fontColor(COLOR_SECONDARY)
+                    .margin({ top: 4 })
+                }
+
+                Button('识别图片并开始审查')
+                  .width('100%')
+                  .height(46)
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor('#FFFFFF')
+                  .backgroundColor(COLOR_NAVY)
+                  .borderRadius(23)
+                  .margin({ top: 12 })
+                  .onClick(() => this.importAndAnalyze())
+              }
             }
             .width('100%')
             .backgroundColor(COLOR_CARD)
@@ -2294,163 +2647,70 @@ struct Index {
             .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
           }
 
-          Column() {
-            Row() {
-              Stack() {
-                Text('FILE')
-                  .fontSize(9)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(COLOR_NAVY)
-              }
-              .width(42)
-              .height(42)
-              .backgroundColor(COLOR_SOFT)
-              .borderRadius(13)
-              Column() {
-                Text('从文件导入')
-                  .fontSize(15)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(COLOR_TEXT)
-                Text('TXT / PDF / Word / 图片合同')
-                  .fontSize(10)
-                  .fontColor(COLOR_SECONDARY)
-                  .margin({ top: 4 })
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
-              .margin({ left: 11 })
-            }
-            .width('100%')
-            Button(this.importing ? '读取中...' : '选择合同文件')
-              .width('100%')
-              .height(44)
-              .fontSize(13)
-              .fontColor(COLOR_NAVY)
-              .backgroundColor(COLOR_SOFT)
-              .borderRadius(22)
-              .margin({ top: 14 })
-              .enabled(!this.importing)
-              .onClick(() => this.pickContractFile())
-
-            if (this.attachmentName.length > 0) {
+          if (this.importMode === 'text') {
+            Column() {
+              Text('粘贴合同正文')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(COLOR_TEXT)
+              Text('粘贴完整合同文本后开始审查。')
+                .fontSize(10)
+                .fontColor(COLOR_SECONDARY)
+                .margin({ top: 4 })
+              TextArea({ placeholder: '粘贴合同全文，例如：\n第一条 房屋基本情况……', text: this.importText })
+                .width('100%')
+                .height(210)
+                .fontSize(12)
+                .backgroundColor('#F8F6F1')
+                .border({ width: 1, color: COLOR_BORDER })
+                .borderRadius(14)
+                .padding(12)
+                .margin({ top: 12 })
+                .onChange((value: string) => {
+                  this.importText = value;
+                })
               Row() {
-                Text('已选择：' + this.attachmentName)
+                Text('已输入 ' + this.importText.length.toString() + ' 字')
                   .fontSize(10)
-                  .fontColor(COLOR_GREEN)
-                  .layoutWeight(1)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text('移除')
+                  .fontColor(COLOR_MUTED)
+                Blank()
+                Text('至少 20 字')
                   .fontSize(10)
-                  .fontColor(COLOR_RED)
-                  .margin({ left: 8 })
-                  .onClick(() => {
-                    this.attachmentBase64 = '';
-                    this.attachmentName = '';
-                    this.attachmentMime = '';
-                  })
+                  .fontColor(COLOR_MUTED)
               }
               .width('100%')
-              .backgroundColor(COLOR_GREEN_BG)
-              .padding({ left: 10, right: 10, top: 7, bottom: 7 })
-              .borderRadius(10)
-              .margin({ top: 10 })
-            }
-          }
-          .width('100%')
-          .backgroundColor(COLOR_CARD)
-          .padding(16)
-          .borderRadius(20)
-          .margin({ top: 12 })
-          .alignItems(HorizontalAlign.Start)
-          .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+              .margin({ top: 8 })
 
-          Column() {
-            Text('粘贴合同正文')
-              .fontSize(15)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(COLOR_TEXT)
-            Text('选择文件后优先解析文件；TXT 文件会直接读取为文本。')
-              .fontSize(10)
-              .fontColor(COLOR_SECONDARY)
-              .margin({ top: 4 })
-            TextArea({ placeholder: '粘贴合同全文，例如：\n第一条 房屋基本情况……', text: this.importText })
-              .width('100%')
-              .height(210)
-              .fontSize(12)
-              .backgroundColor('#F8F6F1')
-              .border({ width: 1, color: COLOR_BORDER })
-              .borderRadius(14)
-              .padding(12)
-              .margin({ top: 12 })
-              .onChange((value: string) => {
-                this.importText = value;
-              })
-            Row() {
-              Text('已输入 ' + this.importText.length.toString() + ' 字')
-                .fontSize(10)
-                .fontColor(COLOR_MUTED)
-              Blank()
-              Text('至少 20 字')
-                .fontSize(10)
-                .fontColor(COLOR_MUTED)
+              Button('导入并开始审查')
+                .width('100%')
+                .height(46)
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#FFFFFF')
+                .backgroundColor(COLOR_NAVY)
+                .borderRadius(23)
+                .margin({ top: 12 })
+                .shadow({ radius: 10, color: '#1F123B36', offsetY: 4 })
+                .onClick(() => this.importAndAnalyze())
             }
             .width('100%')
-            .margin({ top: 8 })
-
-            Button(this.attachmentBase64.length > 0 ? '解析文件并开始审查' : '导入并开始审查')
-              .width('100%')
-              .height(46)
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor('#FFFFFF')
-              .backgroundColor(COLOR_NAVY)
-              .borderRadius(23)
-              .margin({ top: 12 })
-              .shadow({ radius: 10, color: '#1F123B36', offsetY: 4 })
-              .onClick(() => this.importAndAnalyze())
-          }
-          .width('100%')
-          .backgroundColor(COLOR_CARD)
-          .padding(16)
-          .borderRadius(20)
-          .margin({ top: 12 })
-          .alignItems(HorizontalAlign.Start)
-          .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
-
-          Button('直接使用标准合同')
-            .width('100%')
-            .height(46)
-            .fontSize(13)
-            .fontColor(COLOR_NAVY)
-            .backgroundColor('#00000000')
-            .border({ width: 1, color: COLOR_BORDER })
-            .borderRadius(23)
-            .margin({ top: 14 })
-            .onClick(() => this.useSampleAndAnalyze())
-
-          Text('图片合同由视觉模型读取；PDF/Word 由文档模型解析。')
-            .fontSize(10)
-            .fontColor(COLOR_MUTED)
-            .lineHeight(16)
-            .width('100%')
-            .textAlign(TextAlign.Center)
+            .backgroundColor(COLOR_CARD)
+            .padding(16)
+            .borderRadius(20)
             .margin({ top: 12 })
-          Text('原合同只读，系统只会在审查副本中生成建议修订版。')
-            .fontSize(10)
-            .fontColor(COLOR_MUTED)
-            .lineHeight(16)
-            .width('100%')
-            .textAlign(TextAlign.Center)
-            .margin({ top: 4 })
+            .alignItems(HorizontalAlign.Start)
+            .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
+          }
+          }
         }
         .width('100%')
-        .padding({ left: 16, right: 16, top: 10, bottom: 30 })
+        .padding({ left: 16, right: 16, top: 4, bottom: 20 })
         .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .align(Alignment.Top)
     }
     .width('100%')
     .height('100%')
@@ -2670,8 +2930,8 @@ struct Index {
 
       Text(this.preparingContract
         ? '正在提取合同全文...'
-        : (this.attachmentBase64.length > 0
-          ? '正在解析合同文件'
+        : (this.attachmentBase64.length > 0 || this.imageAttachments.length > 0
+          ? (this.imageAttachments.length > 0 ? '正在识别合同图片' : '正在解析合同文件')
           : '正在分析 ' + this.contract.clauses.length.toString() + ' 条条款'))
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
@@ -2693,11 +2953,48 @@ struct Index {
   }
 
   @Builder
+  ImageRecognitionNotice() {
+    Column() {
+      Text(this.imageAnalysisFailed ? '图片合同识别失败' : '图片合同提取提示')
+        .fontSize(13)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(COLOR_RED)
+      Text(this.imageRecognitionError)
+        .fontSize(11)
+        .fontColor(COLOR_SECONDARY)
+        .margin({ top: 5 })
+      Button('返回调整页面顺序并重新识别')
+        .width('100%')
+        .height(40)
+        .fontSize(12)
+        .fontColor(COLOR_NAVY)
+        .backgroundColor(COLOR_SOFT)
+        .borderRadius(20)
+        .margin({ top: 10 })
+        .onClick(() => {
+            this.screen = AppScreen.ImportContract;
+            this.importMode = 'images';
+        })
+    }
+    .width('100%')
+    .backgroundColor(COLOR_RED_BG)
+    .padding(14)
+    .borderRadius(14)
+    .margin({ top: 12 })
+  }
+
+  @Builder
   AnalysisScreen() {
     Column() {
       this.TopBar('合同分析', true)
       if (this.analyzing) {
         this.AnalyzingView()
+      } else if (this.imageAnalysisFailed) {
+        Column() {
+          this.ImageRecognitionNotice()
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16 })
       } else {
         Scroll() {
           Column() {
@@ -2782,6 +3079,10 @@ struct Index {
             .padding(18)
             .borderRadius(22)
             .shadow({ radius: 16, color: '#12123B36', offsetY: 6 })
+
+            if (this.imageRecognitionError.length > 0) {
+              this.ImageRecognitionNotice()
+            }
 
             Column() {
               Row() {
@@ -3292,7 +3593,7 @@ struct Index {
           .margin({ top: 14 })
           .shadow({ radius: 12, color: '#0A123B36', offsetY: 4 })
 
-          Button('生成对比')
+          Button('导出修订版合同 PDF')
             .width('100%')
             .height(46)
             .fontSize(14)
@@ -3300,6 +3601,17 @@ struct Index {
             .backgroundColor(COLOR_NAVY)
             .borderRadius(23)
             .margin({ top: 16 })
+            .enabled(!this.contractPdfExporting)
+            .onClick(() => this.startExportFlow(AppScreen.Revision))
+
+          Button('生成对比')
+            .width('100%')
+            .height(44)
+            .fontSize(13)
+            .fontColor(COLOR_NAVY)
+            .backgroundColor(COLOR_SOFT)
+            .borderRadius(22)
+            .margin({ top: 10 })
             .onClick(() => this.openDiff())
         }
         .width('100%')
@@ -3464,7 +3776,7 @@ struct Index {
               .borderRadius(23)
               .margin({ top: 16 })
               .enabled(!this.contractPdfExporting)
-              .onClick(() => this.exportRevisedContractPdf())
+              .onClick(() => this.startExportFlow(AppScreen.Analysis))
 
             if (!this.isChangesOnlyContract()) {
               Button('复审修订版合同')
@@ -3831,18 +4143,6 @@ struct Index {
             .enabled(!this.pdfExporting)
             .onClick(() => this.exportReportPdf())
 
-          Button(this.contractPdfExporting ? '正在生成合同...'
-            : (this.isChangesOnlyContract() ? '导出修订条款 PDF' : '导出修订版合同 PDF'))
-            .width('100%')
-            .height(44)
-            .fontSize(13)
-            .fontColor(COLOR_NAVY)
-            .backgroundColor(COLOR_SOFT)
-            .borderRadius(22)
-            .margin({ top: 10 })
-            .enabled(!this.contractPdfExporting)
-            .onClick(() => this.exportRevisedContractPdf())
-
           if (!this.isChangesOnlyContract()) {
             Button('复审修订版合同')
               .width('100%')
@@ -3856,17 +4156,6 @@ struct Index {
               .onClick(() => this.reviewRevisedContract())
           }
 
-          Button('复制报告全文')
-            .width('100%')
-            .height(44)
-            .fontSize(13)
-            .fontColor(COLOR_NAVY)
-            .backgroundColor(COLOR_CARD)
-            .border({ width: 1, color: COLOR_BORDER })
-            .borderRadius(22)
-            .margin({ top: 10 })
-            .onClick(() => this.copyToClipboard(this.reportText))
-
           Text('本报告由「合同雷达」生成，仅用于风险提示，不构成法律意见。')
             .fontSize(10)
             .fontColor(COLOR_MUTED)
@@ -3875,6 +4164,131 @@ struct Index {
         }
         .width('100%')
         .padding({ left: 16, right: 16, bottom: 28 })
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  ExportTemplateSelectionScreen() {
+    Column() {
+      this.TopBar('选择导出结构', true)
+      Scroll() {
+        Column() {
+          Column() {
+            Text('选择合同内容结构')
+              .fontSize(19)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(COLOR_TEXT)
+            Text('模板只调整章节组织并补充标注为草稿的缺失章节，不会覆盖你已接受的修改；未匹配到的原合同条款也会保留。')
+              .fontSize(12)
+              .fontColor(COLOR_SECONDARY)
+              .lineHeight(19)
+              .margin({ top: 8 })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(16)
+          .backgroundColor(COLOR_CARD)
+          .borderRadius(18)
+
+          if (this.exportTemplateLoading) {
+            Column() {
+              LoadingProgress().width(30).height(30).color(COLOR_NAVY)
+              Text('正在读取后台模板…')
+                .fontSize(12)
+                .fontColor(COLOR_SECONDARY)
+                .margin({ top: 10 })
+            }
+            .width('100%')
+            .padding({ top: 30, bottom: 30 })
+            .alignItems(HorizontalAlign.Center)
+          } else {
+            if (this.exportTemplateError.length > 0) {
+              Text(this.exportTemplateError)
+                .fontSize(11)
+                .fontColor(COLOR_AMBER)
+                .lineHeight(18)
+                .width('100%')
+                .padding(12)
+                .backgroundColor(COLOR_AMBER_BG)
+                .borderRadius(12)
+                .margin({ top: 12 })
+            }
+            ForEach(this.exportTemplates, (template: ContractTemplateInfo) => {
+              Column() {
+                Row() {
+                  Column() {
+                    Text(template.name)
+                      .fontSize(14)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(COLOR_TEXT)
+                    Text(template.category.length > 0 ? template.category : '租房合同结构')
+                      .fontSize(10)
+                      .fontColor(COLOR_SECONDARY)
+                      .margin({ top: 4 })
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  .layoutWeight(1)
+                  Radio({ value: template.id.toString(), group: 'export-template' })
+                    .checked(this.selectedExportTemplateId === template.id)
+                    .onChange((checked: boolean) => {
+                      if (checked) {
+                        this.selectedExportTemplateId = template.id;
+                      }
+                    })
+                }
+                .width('100%')
+                Text('匹配并整理原合同章节；模板中的预设内容会作为待确认草稿单独标注。')
+                  .fontSize(10)
+                  .fontColor(COLOR_SECONDARY)
+                  .lineHeight(16)
+                  .margin({ top: 9 })
+              }
+              .width('100%')
+              .alignItems(HorizontalAlign.Start)
+              .padding(14)
+              .backgroundColor(this.selectedExportTemplateId === template.id ? '#EFF2FF' : COLOR_CARD)
+              .border({ width: 1, color: this.selectedExportTemplateId === template.id ? '#B8C4F0' : COLOR_BORDER })
+              .borderRadius(16)
+              .margin({ top: 10 })
+              .onClick(() => {
+                this.selectedExportTemplateId = template.id;
+              })
+            }, (template: ContractTemplateInfo) => template.id.toString())
+
+            Button(this.contractPdfExporting ? '正在生成合同…' : '使用所选结构导出 PDF')
+              .width('100%')
+              .height(46)
+              .fontSize(14)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#FFFFFF')
+              .backgroundColor(COLOR_NAVY)
+              .borderRadius(23)
+              .margin({ top: 16 })
+              .enabled(!this.contractPdfExporting && this.selectedExportTemplateId > 0)
+              .onClick(() => this.exportRevisedContractPdf(this.selectedExportTemplateId))
+
+            Button('使用标准排版导出')
+              .width('100%')
+              .height(44)
+              .fontSize(12)
+              .fontColor(COLOR_NAVY)
+              .backgroundColor(COLOR_CARD)
+              .border({ width: 1, color: COLOR_BORDER })
+              .borderRadius(22)
+              .margin({ top: 8 })
+              .enabled(!this.contractPdfExporting)
+              .onClick(() => this.exportRevisedContractPdf())
+          }
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 10, bottom: 28 })
         .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
@@ -4039,17 +4453,31 @@ struct Index {
               })
           } else {
             Row() {
-              Column() {
-                Text('审查足迹')
-                  .fontSize(22)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(COLOR_TEXT)
-                Text('每一次审查，都让签约更有底气')
-                  .fontSize(11)
-                  .fontColor(COLOR_SECONDARY)
-                  .margin({ top: 4 })
-              }
-              .alignItems(HorizontalAlign.Start)
+              TextInput({ placeholder: '搜索合同名称', text: this.historyKeyword })
+                .layoutWeight(1)
+                .height(42)
+                .fontSize(12)
+                .backgroundColor(COLOR_CARD)
+                .border({ width: 1, color: COLOR_BORDER })
+                .borderRadius(13)
+                .onChange((value: string) => {
+                  this.historyKeyword = value;
+                })
+              Button('搜索')
+                .height(42)
+                .fontSize(12)
+                .fontColor('#FFFFFF')
+                .backgroundColor(COLOR_NAVY)
+                .borderRadius(13)
+                .margin({ left: 8 })
+                .onClick(() => this.applyHistoryFilter())
+            }
+            .width('100%')
+
+            Row() {
+              this.HistoryFilterChip('全部', 0)
+              this.HistoryFilterChip('近 7 天', 7)
+              this.HistoryFilterChip('近 30 天', 30)
               Blank()
               Text(this.historyTotal.toString() + ' 次')
                 .fontSize(11)
@@ -4059,46 +4487,8 @@ struct Index {
                 .borderRadius(12)
             }
             .width('100%')
-            .margin({ bottom: 4 })
-
-            Column() {
-              Row() {
-                TextInput({ placeholder: '搜索合同名称', text: this.historyKeyword })
-                  .layoutWeight(1)
-                  .height(42)
-                  .fontSize(12)
-                  .backgroundColor('#F8F6F1')
-                  .border({ width: 1, color: COLOR_BORDER })
-                  .borderRadius(13)
-                  .onChange((value: string) => {
-                    this.historyKeyword = value;
-                  })
-                Button('搜索')
-                  .height(42)
-                  .fontSize(12)
-                  .fontColor('#FFFFFF')
-                  .backgroundColor(COLOR_NAVY)
-                  .borderRadius(13)
-                  .margin({ left: 8 })
-                  .onClick(() => this.applyHistoryFilter())
-              }
-              .width('100%')
-
-              Row() {
-                this.HistoryFilterChip('全部', 0)
-                this.HistoryFilterChip('近 7 天', 7)
-                this.HistoryFilterChip('近 30 天', 30)
-              }
-              .width('100%')
-              .margin({ top: 10 })
-            }
-            .width('100%')
-            .backgroundColor(COLOR_CARD)
-            .padding(12)
-            .borderRadius(18)
-            .margin({ top: 10 })
-            .alignItems(HorizontalAlign.Start)
-            .shadow({ radius: 10, color: '#0A123B36', offsetY: 4 })
+            .alignItems(VerticalAlign.Center)
+            .margin({ top: 12, bottom: 4 })
 
             if (this.historyLoading && this.history.length === 0) {
               Column() {
@@ -4989,13 +5379,9 @@ struct Index {
   ProfileCard() {
     Column() {
       Stack({ alignContent: Alignment.BottomStart }) {
-        Image($r('app.media.profile_cover'))
-          .width('100%')
-          .height('100%')
-          .objectFit(ImageFit.Cover)
         Row() {
           Stack() {
-            this.UserAvatar(64, this.currentUser.avatar)
+          UserAvatar({ avatarSize: 64, avatarStyle: this.currentUser.avatar, initialText: this.getAvatarInitial() })
           }
           .width(64)
           .height(64)
@@ -5035,60 +5421,33 @@ struct Index {
         .alignItems(VerticalAlign.Bottom)
       }
       .width('100%')
-      .height(184)
+      .height(144)
+      .linearGradient({ angle: 120, colors: [['#283878', 0], ['#4B56AA', 0.62], ['#6669B9', 1]] })
       .clip(true)
       .borderRadius(22)
 
       Row() {
-        Column() {
-          Text(this.historyTotal.toString())
-            .fontSize(20)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(COLOR_NAVY)
-          Text('审查记录')
-            .fontSize(10)
-            .fontColor(COLOR_SECONDARY)
-            .margin({ top: 3 })
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-
-        Divider()
-          .vertical(true)
-          .height(28)
-          .color(COLOR_BORDER)
-
-        Column() {
-          Text('云端同步')
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(COLOR_GREEN)
-          Text('账号数据')
-            .fontSize(10)
-            .fontColor(COLOR_SECONDARY)
-            .margin({ top: 3 })
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-        .padding({ left: 20 })
-
-        Column() {
-          Text('AI 审查')
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(COLOR_AMBER)
-          Text('风险识别')
-            .fontSize(10)
-            .fontColor(COLOR_SECONDARY)
-            .margin({ top: 3 })
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-        .padding({ left: 16 })
+        Text(this.historyTotal.toString())
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#35449C')
+        Text('审查记录')
+          .fontSize(11)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#5964B3')
+          .margin({ left: 8 })
+        Blank()
+        Text('查看审查历史 ›')
+          .fontSize(10)
+          .fontColor('#5964B3')
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 14, bottom: 14 })
-      .alignItems(VerticalAlign.Center)
+      .height(48)
+      .padding({ left: 16, right: 14 })
+      .backgroundColor('#EFF2FF')
+      .borderRadius(15)
+      .margin({ top: 12 })
+      .onClick(() => this.goTab(AppScreen.History))
     }
     .width('100%')
     .backgroundColor(COLOR_CARD)
@@ -5104,13 +5463,6 @@ struct Index {
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor(COLOR_TEXT)
-        Blank()
-        Text('仅自己可见')
-          .fontSize(9)
-          .fontColor(COLOR_GREEN)
-          .backgroundColor(COLOR_GREEN_BG)
-          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
-          .borderRadius(9)
       }
       .width('100%')
 
@@ -5311,9 +5663,9 @@ struct Index {
 
       Row() {
         Stack() {
-          Text('↪')
-            .fontSize(20)
-            .fontColor(COLOR_RED)
+          Image($r('app.media.ic_logout'))
+            .width(20)
+            .height(20)
         }
         .width(38)
         .height(38)
@@ -5348,75 +5700,87 @@ struct Index {
       Row() {
         Stack({ alignContent: Alignment.TopStart }) {
           Row()
-            .width(46)
-            .height(30)
-            .backgroundColor(COLOR_SOFT)
-            .borderRadius(15)
+            .width(Math.max(0, this.navWidth / 3 - 8))
+            .height(56)
+            .linearGradient({ angle: 120, colors: [['#E8ECFF', 0], ['#F0F2FF', 1]] })
+            .border({ width: 1, color: '#DDE3FC' })
+            .borderRadius(22)
             .opacity(this.navWidth > 0 ? 1 : 0)
             .position({ x: 0, y: 7 })
             .translate({ x: this.getNavIndicatorX() })
-            .animation({ duration: 280, curve: Curve.EaseInOut })
+            .animation({ duration: 220, curve: Curve.EaseOut })
+            .hitTestBehavior(HitTestMode.None)
+            .accessibilityLevel('no')
+            .id('bottom_nav_indicator')
 
           Row() {
-            this.NavItem('首页', AppScreen.Home, $r('app.media.tab_home_on'), $r('app.media.tab_home_off'))
-            this.NavItem('历史', AppScreen.History, $r('app.media.tab_history_on'),
-              $r('app.media.tab_history_off'))
-            this.NavItem('我的', AppScreen.Profile, $r('app.media.tab_profile_on'),
-              $r('app.media.tab_profile_off'))
+            this.NavItem('首页', AppScreen.Home, $r('app.media.nav_home'))
+            this.NavItem('历史', AppScreen.History, $r('app.media.nav_history'))
+            this.NavItem('我的', AppScreen.Profile, $r('app.media.nav_profile'))
           }
           .width('100%')
           .height('100%')
         }
         .width('100%')
-        .height(64)
+        .height(70)
         .onAreaChange((oldValue: Area, newValue: Area) => {
           this.navWidth = Number(newValue.width);
         })
       }
       .width('100%')
-      .height(64)
+      .height(70)
       .padding({ left: 8, right: 8 })
-      .backgroundColor('#F7FFFFFF')
-      .border({ width: 1, color: '#99FFFFFF' })
-      .borderRadius(32)
-      .shadow({ radius: 24, color: '#26123B36', offsetY: 8 })
+      .backgroundColor('#FCFFFFFF')
+      .border({ width: 1, color: '#E5E8F4' })
+      .borderRadius(35)
+      .shadow({ radius: 20, color: '#18434F91', offsetY: 6 })
     }
     .width('100%')
-    .padding({ left: 18, right: 18, top: 4, bottom: 14 })
+    .padding({ left: 20, right: 20, top: 6, bottom: 14 })
     .backgroundColor('#00000000')
+    .id('bottom_navigation')
   }
 
   @Builder
-  NavItem(label: string, target: AppScreen, iconOn: Resource, iconOff: Resource) {
-    Column() {
-      Stack() {
-        Image(iconOn)
-          .width(24)
-          .height(24)
-          .opacity(this.screen === target ? 1 : 0)
-          .scale({ x: this.screen === target ? 1 : 0.9, y: this.screen === target ? 1 : 0.9 })
-          .animation({ duration: 220, curve: Curve.EaseOut })
-        Image(iconOff)
-          .width(24)
-          .height(24)
-          .opacity(this.screen === target ? 0 : 1)
-          .scale({ x: this.screen === target ? 0.9 : 1, y: this.screen === target ? 0.9 : 1 })
-          .animation({ duration: 220, curve: Curve.EaseOut })
-      }
-      .width(24)
-      .height(24)
+  NavItem(label: string, target: AppScreen, icon: Resource) {
+    Column({ space: 4 }) {
+      Image(icon)
+        .width(24)
+        .height(24)
+        .objectFit(ImageFit.Contain)
+        .fillColor(this.screen === target ? '#35449C' : '#7D879E')
+        .scale({ x: this.screen === target ? 1.04 : 1, y: this.screen === target ? 1.04 : 1 })
+        .animation({ duration: 220, curve: Curve.EaseOut })
+        .accessibilityLevel('no')
 
       Text(label)
-        .fontSize(10)
-        .fontWeight(this.screen === target ? FontWeight.Medium : FontWeight.Normal)
-        .fontColor(this.screen === target ? COLOR_NAVY : COLOR_MUTED)
-        .margin({ top: 5 })
+        .fontSize(11)
+        .fontWeight(this.screen === target ? FontWeight.Bold : FontWeight.Medium)
+        .fontColor(this.screen === target ? '#35449C' : '#7D879E')
         .animation({ duration: 220, curve: Curve.EaseOut })
+        .accessibilityLevel('no')
     }
     .layoutWeight(1)
     .height('100%')
     .justifyContent(FlexAlign.Center)
-    .onClick(() => this.goTab(target))
+    .backgroundColor('#00000000')
+    .scale({ x: this.navPressedTarget === target ? 0.94 : 1, y: this.navPressedTarget === target ? 0.94 : 1 })
+    .animation({ duration: 120, curve: Curve.EaseOut })
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.navPressedTarget = target;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.navPressedTarget = -1;
+      }
+    })
+    .onClick(() => {
+      this.navPressedTarget = -1;
+      this.goTab(target);
+    })
+    .accessibilityGroup(true)
+    .accessibilityText(label + (this.screen === target ? '，已选中' : ''))
+    .accessibilityLevel('yes')
+    .id('bottom_nav_' + target.toString())
   }
 
   @Builder

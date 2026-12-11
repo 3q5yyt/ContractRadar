@@ -13,6 +13,14 @@ import java.util.List;
 
 @Service
 public class ContractPdfService {
+    private final com.contractradar.mapper.ContractTemplateMapper templateMapper;
+    private final ExportTemplateService exportTemplates;
+
+    public ContractPdfService(com.contractradar.mapper.ContractTemplateMapper templateMapper,
+                              ExportTemplateService exportTemplates) {
+        this.templateMapper = templateMapper;
+        this.exportTemplates = exportTemplates;
+    }
 
     public byte[] generate(ContractPdfRequest request) {
         if (request.clauses() == null || request.clauses().isEmpty()) {
@@ -33,8 +41,19 @@ public class ContractPdfService {
         }
     }
 
-    private String buildHtml(ContractPdfRequest request) {
+    String buildHtml(ContractPdfRequest request) {
         boolean changesOnly = "changes".equals(request.source());
+        List<ExportTemplateService.Section> sections = null;
+        if (request.templateId() != null) {
+            if (changesOnly) {
+                throw new BizException("修订条款清单不是完整合同，不可使用导出模板；仅包含已接受的修订条款");
+            }
+            var template = templateMapper.selectById(request.templateId());
+            if (template == null || !Integer.valueOf(1).equals(template.getStatus())) {
+                throw new BizException("导出模板不存在或已停用");
+            }
+            sections = exportTemplates.parse(template.getTemplateJson());
+        }
         String title = changesOnly ? "合同修订条款清单" : safe(request.contractName(), "房屋租赁合同");
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html [")
@@ -69,7 +88,7 @@ public class ContractPdfService {
         html.append(".clause.changed { border-left-color: #2f7d5b; }");
         html.append(".clause-title { font-size: 11.5pt; color: #123b36; margin-bottom: 4px; }");
         html.append(".clause-title .changed-tag { font-size: 7.5pt; color: #2f7d5b; background: #e9f4ed; border-radius: 6px; padding: 2px 6px; margin-left: 6px; font-weight: normal; }");
-        html.append(".clause-text { text-align: justify; line-height: 1.8; }");
+        html.append(".clause-text { text-align: justify; line-height: 1.8; white-space: pre-wrap; }");
         html.append(".original { color: #8a9792; background: #f8faf8; border-radius: 6px; padding: 6px 9px; margin-bottom: 6px; font-size: 9pt; line-height: 1.6; }");
         html.append(".original .label { color: #9a6420; font-size: 7.5pt; }");
         html.append(".signature { margin-top: 42px; }");
@@ -108,18 +127,12 @@ public class ContractPdfService {
             }
         }
 
-        List<ContractPdfClause> clauses = request.clauses();
-        for (int i = 0; i < clauses.size(); i++) {
-            ContractPdfClause clause = clauses.get(i);
-            boolean showChanged = changesOnly && clause.changed();
-            html.append("<div class=\"clause").append(showChanged ? " changed" : "").append("\">");
-            html.append("<div class=\"clause-title\">").append(text(clause.title()));
-            if (showChanged) {
-                html.append("<span class=\"changed-tag\">已修订</span>");
+        if (sections == null) {
+            for (ContractPdfClause clause : request.clauses()) {
+                appendClause(html, clause, changesOnly);
             }
-            html.append("</div>");
-            html.append("<div class=\"clause-text\">").append(text(clause.text())).append("</div>");
-            html.append("</div>");
+        } else {
+            appendStructuredClauses(html, request, sections);
         }
 
         if (!changesOnly) {
@@ -131,6 +144,49 @@ public class ContractPdfService {
 
         html.append("</body></html>");
         return html.toString();
+    }
+
+    private void appendStructuredClauses(StringBuilder html, ContractPdfRequest request,
+                                         List<ExportTemplateService.Section> sections) {
+        List<List<ContractPdfClause>> groups = new java.util.ArrayList<>();
+        for (int i = 0; i < sections.size(); i++) groups.add(new java.util.ArrayList<>());
+        List<ContractPdfClause> unmatched = new java.util.ArrayList<>();
+        for (ContractPdfClause clause : request.clauses()) {
+            int match = -1;
+            for (int i = 0; i < sections.size(); i++) {
+                String title = clause.title() == null ? "" : clause.title();
+                if (sections.get(i).keywords().stream().anyMatch(title::contains)) {
+                    match = i;
+                    break;
+                }
+            }
+            if (match < 0) unmatched.add(clause);
+            else groups.get(match).add(clause);
+        }
+        for (int i = 0; i < sections.size(); i++) {
+            var section = sections.get(i);
+            html.append("<h2>").append(text(exportTemplates.render(section.title(), request))).append("</h2>");
+            if (!groups.get(i).isEmpty()) {
+                for (ContractPdfClause clause : groups.get(i)) appendClause(html, clause, false);
+            } else {
+                html.append("<div class=\"notice\">模板草稿（待确认）：未匹配原合同条款，以下内容须双方核实确认，不代表已接受的修订。</div>");
+                String draft = StringUtils.hasText(section.content())
+                        ? exportTemplates.render(section.content(), request) : "待填写";
+                html.append("<div class=\"clause-text\">").append(text(draft)).append("</div>");
+            }
+        }
+        if (!unmatched.isEmpty()) {
+            html.append("<h2>剩余条款</h2>");
+            for (ContractPdfClause clause : unmatched) appendClause(html, clause, false);
+        }
+    }
+
+    private void appendClause(StringBuilder html, ContractPdfClause clause, boolean changesOnly) {
+        boolean showChanged = changesOnly && clause.changed();
+        html.append("<div class=\"clause").append(showChanged ? " changed" : "").append("\">");
+        html.append("<div class=\"clause-title\">").append(text(clause.title()));
+        if (showChanged) html.append("<span class=\"changed-tag\">已修订</span>");
+        html.append("</div><div class=\"clause-text\">").append(text(clause.text())).append("</div></div>");
     }
 
     private String text(String value) {

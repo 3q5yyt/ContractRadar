@@ -8,6 +8,7 @@ public record AiChatRequest(
         Integer maxTokens,
         String attachmentBase64,
         String attachmentName,
-        String attachmentMime
+        String attachmentMime,
+        List<AiAttachment> attachments
 ) {
 }

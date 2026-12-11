@@ -4,7 +4,7 @@ import { AiConfig } from '../config/AiConfig';
 import { SAMPLE_ANALYSIS } from '../data/SampleData';
 import { AnalysisResult, CategoryScore, Clause, Contract, NegotiationScript, RiskItem } from '../model/Models';
 import { AnalysisContextService } from './AnalysisContextService';
-import { AiChatMessage, BackendService } from './BackendService';
+import { AiAttachment, AiChatMessage, BackendService } from './BackendService';
 import { UserService } from './UserService';
 
 const LOG_TAG: string = 'CR_AI';
@@ -219,6 +219,20 @@ export class AiService {
     }
   }
 
+  static async analyzeImageFiles(contract: Contract, context: common.UIAbilityContext,
+                                  attachments: AiAttachment[]): Promise<AnalysisResult> {
+    if (AiConfig.USE_MOCK) {
+      await delay(900);
+      return SAMPLE_ANALYSIS;
+    }
+    try {
+      return await AiService.analyzeWithApi(contract, context, '', '', '', attachments);
+    } catch (error) {
+      hilog.error(0x0000, LOG_TAG, 'analyze images failed: %{public}s', String(error));
+      throw new Error(String(error));
+    }
+  }
+
   /**
    * 后端不可用时的离线兜底：按管理端规则关键词做基础条款匹配。
    * 结果明确标记为 local，只用于保证演示可继续，不替代联网 AI 审查。
@@ -345,6 +359,27 @@ export class AiService {
     return trimmed;
   }
 
+  static async extractContractFromImages(contractName: string, context: common.UIAbilityContext,
+                                         attachments: AiAttachment[]): Promise<Contract> {
+    const token: string = await UserService.getToken(context);
+    if (token.length === 0) {
+      throw new Error('请先登录');
+    }
+    const systemPrompt: string =
+      '你是租房合同结构化助手。请按附件图片的页面顺序阅读同一份租房合同，跨页条款要合并连续提取，不能重复或遗漏。' +
+      '提取合同名称、甲乙双方、房屋地址和全部条款。不要总结或改写条款正文。只输出 JSON，不要输出 Markdown。JSON 结构：' +
+      '{"contractName":"合同名称","parties":"甲方…… 乙方……","address":"房屋地址","clauses":[{"title":"第一条 房屋基本情况","text":"条款正文"}]}';
+    const pageNames: string[] = attachments.map((item: AiAttachment, index: number) =>
+      '第' + (index + 1).toString() + '页：' + item.name);
+    const messages: AiChatMessage[] = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: '请按以下顺序完整识别这份租房合同并合并跨页条款：\n' +
+        pageNames.join('\n') + '\n按要求只输出 JSON。' }
+    ];
+    const content: string = await BackendService.aiChat(token, messages, '', '', '', attachments);
+    return AiService.parseExtractedContract(contractName, content);
+  }
+
   static async extractContractFromFile(contractName: string, context: common.UIAbilityContext,
                                        attachmentBase64: string, attachmentName: string,
                                        attachmentMime: string): Promise<Contract> {
@@ -365,6 +400,10 @@ export class AiService {
     hilog.info(0x0000, LOG_TAG, 'extract contract from file=%{public}s', attachmentName);
     const content: string = await BackendService.aiChat(token, messages, attachmentBase64,
       attachmentName, attachmentMime);
+    return AiService.parseExtractedContract(contractName, content);
+  }
+
+  private static parseExtractedContract(contractName: string, content: string): Contract {
     let parsed: ApiContractExtraction;
     try {
       parsed = JSON.parse(extractJsonContent(content)) as ApiContractExtraction;
@@ -405,7 +444,7 @@ export class AiService {
 
   private static async analyzeWithApi(contract: Contract, context: common.UIAbilityContext,
                                       attachmentBase64: string, attachmentName: string,
-                                      attachmentMime: string): Promise<AnalysisResult> {
+                                      attachmentMime: string, attachments: AiAttachment[] = []): Promise<AnalysisResult> {
     const token: string = await UserService.getToken(context);
     if (token.length === 0) {
       throw new Error('请先登录');
@@ -417,7 +456,7 @@ export class AiService {
       contractText = contractText + clause.title + '\n' + clause.text + '\n\n';
     }
 
-    const isFile: boolean = attachmentBase64.length > 0;
+    const isFile: boolean = attachmentBase64.length > 0 || attachments.length > 0;
     const systemPrompt: string = isFile
       ? '你是租房合同风险审查助手。请阅读附件中的租房合同，从承租人角度识别押金、租金、违约金、维修责任、转租、提前解约、免责、争议管辖等风险。' +
         '只输出对承租人造成实质不利后果的条款，宁缺毋滥，最多 10 条；不要为了凑数量虚构风险。' +
@@ -456,7 +495,7 @@ export class AiService {
 
     hilog.info(0x0000, LOG_TAG, 'request backend ai file=%{public}s', isFile.toString());
     const content: string = await BackendService.aiChat(token, messages, attachmentBase64,
-      attachmentName, attachmentMime);
+      attachmentName, attachmentMime, attachments);
     return AiService.parseAnalysis(contract, content);
   }
 

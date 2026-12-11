@@ -1,7 +1,7 @@
 import { http } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BackendConfig } from '../config/BackendConfig';
-import { AnalysisContextData, AnalysisResult, UserAccount } from '../model/Models';
+import { AnalysisContextData, AnalysisResult, ContractTemplateInfo, UserAccount } from '../model/Models';
 
 const LOG_TAG: string = 'CR_API';
 
@@ -37,6 +37,12 @@ export interface BackendAnalysisPageData {
   records: BackendAnalysisRecord[];
   total: number;
   hasMore: boolean;
+}
+
+export interface AiAttachment {
+  base64: string;
+  name: string;
+  mime: string;
 }
 
 export interface AiChatMessage {
@@ -160,6 +166,15 @@ export class BackendService {
     }
   }
 
+  static async listContractTemplates(token: string): Promise<ContractTemplateInfo[]> {
+    const text: string = await BackendService.request('/api/client/templates', http.RequestMethod.GET, token, '');
+    const envelope: ApiEnvelope<ContractTemplateInfo[]> = JSON.parse(text) as ApiEnvelope<ContractTemplateInfo[]>;
+    if (envelope.code !== 0) {
+      throw new Error(envelope.message);
+    }
+    return envelope.data;
+  }
+
   static async getAnalysisContext(token: string): Promise<AnalysisContextData> {
     const text: string = await BackendService.request('/api/client/analysis-context',
       http.RequestMethod.GET, token, '');
@@ -251,14 +266,16 @@ export class BackendService {
   }
 
   static async aiChat(token: string, messages: AiChatMessage[], attachmentBase64: string,
-                      attachmentName: string, attachmentMime: string): Promise<string> {
+                      attachmentName: string, attachmentMime: string,
+                      attachments: AiAttachment[] = []): Promise<string> {
     const body: string = JSON.stringify({
       messages: messages,
       temperature: 0.2,
       maxTokens: 6000,
       attachmentBase64: attachmentBase64,
       attachmentName: attachmentName,
-      attachmentMime: attachmentMime
+      attachmentMime: attachmentMime,
+      attachments: attachments
     });
     const text: string = await BackendService.request('/api/client/ai/chat',
       http.RequestMethod.POST, token, body, 180000);

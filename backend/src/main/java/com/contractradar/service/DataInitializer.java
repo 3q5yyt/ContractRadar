@@ -26,9 +26,6 @@ import java.util.List;
 @Component
 public class DataInitializer implements CommandLineRunner {
 
-    private static final String LEGACY_STANDARD_TEMPLATE =
-            "第一条 房屋基本情况\n第二条 租赁期限\n第三条 租金及支付方式\n第四条 押金\n第五条 押金退还\n第六条 违约责任";
-
     private static final String STANDARD_TEMPLATE_CONTENT = """
             第一条 房屋基本情况
             甲方将位于北京市朝阳区望京街道望京西园 3 号楼 2 单元 501 的房屋出租给乙方居住，建筑面积 68 平方米，房屋权属证书号为京（2024）朝阳不动产权第 1234567 号。
@@ -87,6 +84,7 @@ public class DataInitializer implements CommandLineRunner {
     private final AnalysisRecordMapper analysisRecordMapper;
     private final FeedbackMapper feedbackMapper;
     private final PasswordEncoder passwordEncoder;
+    private final javax.sql.DataSource dataSource;
 
     public DataInitializer(AdminUserMapper adminUserMapper,
                            AppUserMapper appUserMapper,
@@ -95,7 +93,7 @@ public class DataInitializer implements CommandLineRunner {
                            LawArticleMapper lawArticleMapper,
                            AnalysisRecordMapper analysisRecordMapper,
                            FeedbackMapper feedbackMapper,
-                           PasswordEncoder passwordEncoder) {
+                           PasswordEncoder passwordEncoder, javax.sql.DataSource dataSource) {
         this.adminUserMapper = adminUserMapper;
         this.appUserMapper = appUserMapper;
         this.templateMapper = templateMapper;
@@ -104,10 +102,12 @@ public class DataInitializer implements CommandLineRunner {
         this.analysisRecordMapper = analysisRecordMapper;
         this.feedbackMapper = feedbackMapper;
         this.passwordEncoder = passwordEncoder;
+        this.dataSource = dataSource;
     }
 
     @Override
     public void run(String... args) {
+        ensureTemplateJsonColumn();
         if (adminUserMapper.selectCount(null) == 0) {
             AdminUser admin = new AdminUser();
             admin.setUsername("admin");
@@ -134,9 +134,21 @@ public class DataInitializer implements CommandLineRunner {
                     "第一条 房屋及公共区域\n第二条 租期与租金\n第三条 水电物业分摊\n第四条 押金与退租", 1, 4);
             insertTemplate("简易租房合同", "整租",
                     "第一条 房屋信息\n第二条 租期\n第三条 租金与押金\n第四条 维修责任", 0, 6);
-        } else {
-            upgradeLegacyStandardTemplate();
         }
+        ensureExportTemplate("修订导出·费用优先（结构模板）", """
+                {"sections":[
+                  {"title":"一、费用约定","keywords":"租金,押金,费用","content":"费用及支付方式：待填写"},
+                  {"title":"二、房屋与租期","keywords":"房屋,租期,期限","content":"房屋地址：{{address}}；租赁期限：待填写"},
+                  {"title":"三、履行与争议","keywords":"维修,违约,解除,争议","content":"相关约定：待填写"}
+                ]}
+                """);
+        ensureExportTemplate("修订导出·履约优先（结构模板）", """
+                {"sections":[
+                  {"title":"一、履约保障","keywords":"维修,违约,解除,争议","content":"履约约定：待填写"},
+                  {"title":"二、基本信息","keywords":"房屋,租期,期限","content":"合同：{{contractName}}；当事人：{{parties}}；地址：{{address}}；签署日期：{{signedDate}}"},
+                  {"title":"三、款项结算","keywords":"租金,押金,费用","content":"结算约定：待填写"}
+                ]}
+                """);
 
         if (riskRuleMapper.selectCount(null) == 0) {
             insertRiskRule("押金与租金", "押金,不退,折旧费,涨租", "high",
@@ -206,6 +218,25 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
+    private void ensureTemplateJsonColumn() {
+        try (var connection = dataSource.getConnection();
+             var statement = connection.createStatement()) {
+            boolean mysql = connection.getMetaData().getDatabaseProductName().toLowerCase().contains("mysql");
+            statement.execute(mysql
+                    ? "ALTER TABLE contract_template ADD COLUMN template_json LONGTEXT NULL"
+                    : "ALTER TABLE contract_template ADD COLUMN IF NOT EXISTS template_json TEXT");
+            if (mysql) {
+                statement.execute("ALTER TABLE contract_template MODIFY COLUMN template_json LONGTEXT NULL");
+            }
+        } catch (java.sql.SQLException e) {
+            String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase();
+            if (!(message.contains("duplicate column") || message.contains("duplicate field")
+                    || message.contains("already exists"))) {
+                throw new IllegalStateException("Unable to ensure contract_template.template_json exists", e);
+            }
+        }
+    }
+
     /**
      * 兼容旧数据库：旧版本默认管理员密码为 admin123，统一迁移为 123456。
      * 只迁移仍在使用旧默认密码的账号，不覆盖手工改过的密码。
@@ -251,20 +282,17 @@ public class DataInitializer implements CommandLineRunner {
         templateMapper.insert(template);
     }
 
-    /**
-     * 旧版本只写入了条款标题，客户端选择模板后没有可审查的正文。
-     * 仅在内容仍等于旧种子数据时升级，避免覆盖管理端已编辑的模板。
-     */
-    private void upgradeLegacyStandardTemplate() {
-        List<ContractTemplate> templates = templateMapper.selectList(
-                Wrappers.<ContractTemplate>lambdaQuery().eq(ContractTemplate::getName, "标准租房合同（北京）"));
-        for (ContractTemplate template : templates) {
-            if (template.getContent() != null && LEGACY_STANDARD_TEMPLATE.equals(template.getContent().trim())) {
-                template.setContent(STANDARD_TEMPLATE_CONTENT);
-                template.setUpdatedAt(LocalDateTime.now());
-                templateMapper.updateById(template);
-            }
-        }
+    private void ensureExportTemplate(String name, String json) {
+        if (templateMapper.selectCount(Wrappers.<ContractTemplate>lambdaQuery()
+                .eq(ContractTemplate::getName, name)) != 0) return;
+        ContractTemplate template = new ContractTemplate();
+        template.setName(name);
+        template.setCategory("修订导出");
+        template.setContent("结构化导出模板：仅整理用户提交的修订条款；缺失章节的草稿须确认。");
+        template.setTemplateJson(json);
+        template.setStatus(1);
+        template.setUpdatedAt(LocalDateTime.now());
+        templateMapper.insert(template);
     }
 
     private void insertRiskRule(String riskType, String keywords, String level,

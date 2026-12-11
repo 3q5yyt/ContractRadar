@@ -97,6 +97,7 @@ export interface ContractTemplateInfo {
   name: string;
   category: string;
   content: string;
+  templateJson?: string;
   updatedAt: string;
 }
 

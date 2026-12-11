@@ -1,6 +1,7 @@
 package com.contractradar.service;
 
 import com.contractradar.common.BizException;
+import com.contractradar.dto.AiAttachment;
 import com.contractradar.dto.AiChatMessage;
 import com.contractradar.dto.AiChatRequest;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -46,25 +47,19 @@ public class AiProxyService {
             throw new BizException("AI 消息不能为空");
         }
 
-        String attachmentBase64 = request.attachmentBase64();
-        boolean hasAttachment = StringUtils.hasText(attachmentBase64);
-        String attachmentName = StringUtils.hasText(request.attachmentName())
-                ? request.attachmentName() : "contract";
-        String attachmentMime = StringUtils.hasText(request.attachmentMime())
-                ? request.attachmentMime() : "application/octet-stream";
-
-        String fileId = null;
-        boolean imageAttachment = hasAttachment && isImage(attachmentMime, attachmentName);
-        if (hasAttachment && !imageAttachment) {
-            fileId = uploadFile(attachmentBase64, attachmentName, config);
-        }
-
+        List<AiAttachment> attachments = normalizeAttachments(request);
+        boolean hasAttachment = !attachments.isEmpty();
         int lastUserIndex = -1;
         for (int i = 0; i < request.messages().size(); i++) {
             if ("user".equals(request.messages().get(i).role())) {
                 lastUserIndex = i;
             }
         }
+        if (hasAttachment && lastUserIndex < 0) {
+            throw new BizException("合同附件需要随用户消息发送");
+        }
+        boolean orderedAttachments = request.attachments() != null && !request.attachments().isEmpty();
+        List<Map<String, Object>> attachmentParts = buildAttachmentParts(attachments, orderedAttachments, config);
 
         List<Map<String, Object>> wireMessages = new ArrayList<>();
         for (int i = 0; i < request.messages().size(); i++) {
@@ -77,20 +72,7 @@ public class AiProxyService {
                 textPart.put("type", "text");
                 textPart.put("text", message.content());
                 parts.add(textPart);
-
-                if (imageAttachment) {
-                    Map<String, Object> imageUrl = new LinkedHashMap<>();
-                    imageUrl.put("url", "data:" + attachmentMime + ";base64," + attachmentBase64);
-                    Map<String, Object> imagePart = new LinkedHashMap<>();
-                    imagePart.put("type", "image_url");
-                    imagePart.put("image_url", imageUrl);
-                    parts.add(imagePart);
-                } else {
-                    Map<String, Object> filePart = new LinkedHashMap<>();
-                    filePart.put("type", "file");
-                    filePart.put("file_id", fileId);
-                    parts.add(filePart);
-                }
+                parts.addAll(attachmentParts);
                 wireMessage.put("content", parts);
             } else {
                 wireMessage.put("content", message.content());
@@ -144,13 +126,71 @@ public class AiProxyService {
         }
     }
 
-    private String uploadFile(String base64, String fileName, AiConfigService.RuntimeConfig config) {
-        byte[] bytes;
-        try {
-            bytes = Base64.getDecoder().decode(base64);
-        } catch (IllegalArgumentException e) {
-            throw new BizException("合同文件编码不正确");
+    private List<AiAttachment> normalizeAttachments(AiChatRequest request) {
+        if (request.attachments() != null && !request.attachments().isEmpty()) {
+            return request.attachments();
         }
+        if (StringUtils.hasText(request.attachmentBase64())) {
+            return List.of(new AiAttachment(request.attachmentBase64(),
+                    request.attachmentName(), request.attachmentMime()));
+        }
+        return List.of();
+    }
+
+    private List<Map<String, Object>> buildAttachmentParts(List<AiAttachment> attachments,
+                                                           boolean orderedAttachments,
+                                                           AiConfigService.RuntimeConfig config) {
+        if (attachments.size() > 8) {
+            throw new BizException("一次最多上传 8 个合同附件");
+        }
+        int totalBytes = 0;
+        List<AttachmentPart> prepared = new ArrayList<>();
+        for (AiAttachment attachment : attachments) {
+            if (attachment == null || !StringUtils.hasText(attachment.base64())) {
+                throw new BizException("合同附件内容不能为空");
+            }
+            String name = StringUtils.hasText(attachment.name()) ? attachment.name() : "contract";
+            String mime = StringUtils.hasText(attachment.mime()) ? attachment.mime() : "application/octet-stream";
+            boolean image = isImage(mime, name);
+            boolean limitedImage = image && orderedAttachments;
+            int limit = (limitedImage ? 10 : 25) * 1024 * 1024;
+            String sizeError = limitedImage ? "单张合同图片不能超过 10 MB" : "单个合同附件不能超过 25 MB";
+            if (attachment.base64().length() > ((limit + 2) / 3) * 4) {
+                throw new BizException(sizeError);
+            }
+            byte[] decoded;
+            try {
+                decoded = Base64.getDecoder().decode(attachment.base64());
+            } catch (IllegalArgumentException e) {
+                throw new BizException("合同文件编码不正确");
+            }
+            if (decoded.length > limit) {
+                throw new BizException(sizeError);
+            }
+            totalBytes += decoded.length;
+            if (attachments.size() > 1 && totalBytes > 20 * 1024 * 1024) {
+                throw new BizException("多个合同附件合计不能超过 20 MB");
+            }
+            prepared.add(new AttachmentPart(name, mime, image ? attachment.base64() : null,
+                    image ? null : decoded));
+        }
+
+        List<Map<String, Object>> parts = new ArrayList<>();
+        for (AttachmentPart part : prepared) {
+            if (part.base64() != null) {
+                parts.add(Map.of("type", "image_url", "image_url",
+                        Map.of("url", "data:" + part.mime() + ";base64," + part.base64())));
+            } else {
+                parts.add(Map.of("type", "file", "file_id", uploadFile(part.bytes(), part.name(), config)));
+            }
+        }
+        return parts;
+    }
+
+    private record AttachmentPart(String name, String mime, String base64, byte[] bytes) {
+    }
+
+    private String uploadFile(byte[] bytes, String fileName, AiConfigService.RuntimeConfig config) {
         ByteArrayResource resource = new ByteArrayResource(bytes) {
             @Override
             public String getFilename() {

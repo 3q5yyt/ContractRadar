@@ -14,6 +14,15 @@ public class ContractTemplate {
     private String name;
     private String category;
     private String content;
+    private String templateJson;
+
+    public String getTemplateJson() {
+        return templateJson;
+    }
+
+    public void setTemplateJson(String templateJson) {
+        this.templateJson = templateJson;
+    }
     private Integer status;
     private LocalDateTime updatedAt;
 
