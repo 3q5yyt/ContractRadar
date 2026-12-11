@@ -11,6 +11,7 @@
 param(
     [string]$InstallRoot = "C:\ContractRadar",
     [string]$RepoUrl = "https://github.com/3q5yyt/ContractRadar.git",
+    [string]$Branch = "main",
     [switch]$SkipPrereqs,
     [switch]$StartServices,
     [switch]$WithDocker
@@ -181,15 +182,15 @@ if (Test-Path (Join-Path $repoPath ".git")) {
         Write-Err "$repoPath exists but is not a git repository. Move it away and rerun."
         exit 1
     }
-    git clone $RepoUrl $repoPath
+    git clone --branch $Branch --single-branch $RepoUrl $repoPath
     if ($LASTEXITCODE -ne 0) {
-        Write-Err "git clone failed. Check network access to GitHub."
+        Write-Err "git clone failed. Check branch '$Branch' and network access to GitHub."
         exit 1
     }
 } else {
-    git clone $RepoUrl $repoPath
+    git clone --branch $Branch --single-branch $RepoUrl $repoPath
     if ($LASTEXITCODE -ne 0) {
-        Write-Err "git clone failed. Check network access to GitHub."
+        Write-Err "git clone failed. Check branch '$Branch' and network access to GitHub."
         exit 1
     }
 }
@@ -287,12 +288,12 @@ Write-Host "1. Install DevEco Studio: https://developer.huawei.com/consumer/cn/d
 Write-Host "2. In DevEco Studio, install the HarmonyOS SDK and create a Phone emulator."
 Write-Host "3. Open $repoPath in DevEco Studio."
 Write-Host "4. Project Structure > Signing Configs > Automatically generate signature (Huawei account required)."
-Write-Host "5. Edit entry\src\main\ets\config\AiConfig.ets and set your DeepSeek API key."
+Write-Host "5. Backend API Key: configure it in the admin AI settings or backend environment; do not edit the client."
 Write-Host "6. Run the HarmonyOS app on the emulator."
 Write-Host ""
 Write-Host "Not automated / currently missing:" -ForegroundColor Yellow
 Write-Host "- DevEco Studio, HarmonyOS SDK, emulator image and signing profile."
-Write-Host "- DeepSeek API key (manual; do not commit it)."
+Write-Host "- DeepSeek API key (configure in the backend/admin settings; do not commit it)."
 Write-Host "- MySQL 8.0 if you do not use the default H2 database."
 Write-Host "- Docker Desktop/WSL2 if you want MySQL through docker-compose."
 Write-Host "- Windows Firewall may ask to allow ports 8080 and 5173."
