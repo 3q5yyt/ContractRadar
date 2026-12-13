@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>租房合同风险智能审查系统管理端用例图</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #ffffff; }
+  body { font-family: "Microsoft YaHei", "SimHei", "PingFang SC", sans-serif; color: #000; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 16px 30px; }
+  .toolbar { display: flex; justify-content: flex-end; margin: 0 0 4px; }
+  .toolbar button {
+    border: 1px solid #999; background: #fff; color: #222;
+    padding: 7px 12px; border-radius: 4px; font-size: 12px; cursor: pointer;
+  }
+  .toolbar button:hover { background: #f5f5f5; }
+  svg { width: 100%; height: auto; display: block; background: #fff; }
+  svg text { font-family: "Microsoft YaHei", "SimHei", "PingFang SC", sans-serif; }
+  .caption { margin: 10px 0 0; text-align: center; font-size: 12px; color: #555; }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    .toolbar { display: none; }
+    .wrap { max-width: none; padding: 0; }
+    .caption { margin-top: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="toolbar">
+    <button type="button" onclick="window.print()">打印 / 导出 PDF</button>
+  </div>
+
+  <svg viewBox="0 0 1100 900" role="img" aria-label="租房合同风险智能审查系统管理端用例图">
+    <defs>
+      <marker id="openArrow" viewBox="0 0 10 10" refX="9" refY="5"
+              markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10" fill="none" stroke="#000" stroke-width="1.1"/>
+      </marker>
+    </defs>
+
+    <!-- 系统边界 -->
+    <rect x="150" y="30" width="900" height="820" fill="#ffffff" stroke="#000" stroke-width="1.2"/>
+
+    <!-- 标题 -->
+    <text x="600" y="72" text-anchor="middle" font-size="22" font-weight="700">租房合同风险智能审查系统管理端</text>
+
+    <!-- 参与者与主用例的关联线 -->
+    <g stroke="#000" stroke-width="1.1" fill="none">
+      <line x1="70" y1="470" x2="295" y2="170" marker-end="url(#openArrow)"/>
+      <line x1="70" y1="470" x2="295" y2="320" marker-end="url(#openArrow)"/>
+      <line x1="70" y1="470" x2="295" y2="470" marker-end="url(#openArrow)"/>
+      <line x1="70" y1="470" x2="295" y2="620" marker-end="url(#openArrow)"/>
+      <line x1="70" y1="470" x2="295" y2="770" marker-end="url(#openArrow)"/>
+    </g>
+
+    <!-- 参与者：管理员 -->
+    <g stroke="#000" stroke-width="1.2" fill="none">
+      <circle cx="50" cy="430" r="14" fill="#ffffff"/>
+      <line x1="50" y1="444" x2="50" y2="490"/>
+      <line x1="30" y1="460" x2="70" y2="460"/>
+      <line x1="50" y1="490" x2="35" y2="522"/>
+      <line x1="50" y1="490" x2="65" y2="522"/>
+    </g>
+    <text x="50" y="552" text-anchor="middle" font-size="15">管理员</text>
+
+    <!-- 主用例 -->
+    <g fill="#ffffff" stroke="#000" stroke-width="1.2">
+      <ellipse cx="390" cy="170" rx="95" ry="24"/>
+      <ellipse cx="390" cy="320" rx="95" ry="24"/>
+      <ellipse cx="390" cy="470" rx="95" ry="24"/>
+      <ellipse cx="390" cy="620" rx="95" ry="24"/>
+      <ellipse cx="390" cy="770" rx="95" ry="24"/>
+    </g>
+    <g font-size="14" text-anchor="middle" fill="#000">
+      <text x="390" y="175">用户信息管理</text>
+      <text x="390" y="325">合同模板管理</text>
+      <text x="390" y="475">风险规则管理</text>
+      <text x="390" y="625">法条库管理</text>
+      <text x="390" y="775">分析记录与反馈管理</text>
+    </g>
+
+    <!-- include 子用例 -->
+    <g fill="#ffffff" stroke="#000" stroke-width="1.2">
+      <ellipse cx="790" cy="140" rx="95" ry="22"/>
+      <ellipse cx="790" cy="185" rx="95" ry="22"/>
+
+      <ellipse cx="790" cy="285" rx="95" ry="22"/>
+      <ellipse cx="790" cy="325" rx="95" ry="22"/>
+      <ellipse cx="790" cy="365" rx="95" ry="22"/>
+
+      <ellipse cx="790" cy="435" rx="95" ry="22"/>
+      <ellipse cx="790" cy="475" rx="95" ry="22"/>
+      <ellipse cx="790" cy="515" rx="95" ry="22"/>
+
+      <ellipse cx="790" cy="585" rx="95" ry="22"/>
+      <ellipse cx="790" cy="625" rx="95" ry="22"/>
+      <ellipse cx="790" cy="665" rx="95" ry="22"/>
+
+      <ellipse cx="790" cy="740" rx="95" ry="22"/>
+      <ellipse cx="790" cy="785" rx="95" ry="22"/>
+    </g>
+    <g font-size="12.5" text-anchor="middle" fill="#000">
+      <text x="790" y="145">查询用户</text>
+      <text x="790" y="190">删除用户</text>
+
+      <text x="790" y="290">新增模板</text>
+      <text x="790" y="330">编辑模板</text>
+      <text x="790" y="370">删除模板</text>
+
+      <text x="790" y="440">新增规则</text>
+      <text x="790" y="480">编辑规则</text>
+      <text x="790" y="520">删除规则</text>
+
+      <text x="790" y="590">新增法条</text>
+      <text x="790" y="630">编辑法条</text>
+      <text x="790" y="670">删除法条</text>
+
+      <text x="790" y="745">查看分析记录</text>
+      <text x="790" y="790">查看用户反馈</text>
+    </g>
+
+    <!-- include 虚线箭头 -->
+    <g stroke="#000" stroke-width="1.1" stroke-dasharray="6 4" fill="none">
+      <line x1="485" y1="170" x2="695" y2="140" marker-end="url(#openArrow)"/>
+      <line x1="485" y1="170" x2="695" y2="185" marker-end="url(#openArrow)"/>
+
+      <line x1="485" y1="320" x2="695" y2="285" marker-end="url(#openArrow)"/>
+      <line x1="485" y1="320" x2="695" y2="325" marker-end="url(#openArrow)"/>
+      <line x1="485" y1="320" x2="695" y2="365" marker-end="url(#openArrow)"/>
+
+      <line x1="485" y1="470" x2="695" y2="435" marker-end="url(#openArrow)"/>
+      <line x1="485" y1="470" x2="695" y2="475" marker-end="url(#openArrow)"/>
+      <line x1="485" y1="470" x2="695" y2="515" marker-end="url(#openArrow)"/>
+
+      <line x1="485" y1="620" x2="695" y2="585" marker-end="url(#openArrow)"/>
+      <line x1="485" y1="620" x2="695" y2="625" marker-end="url(#openArrow)"/>
+      <line x1="485" y1="620" x2="695" y2="665" marker-end="url(#openArrow)"/>
+
+      <line x1="485" y1="770" x2="695" y2="740" marker-end="url(#openArrow)"/>
+      <line x1="485" y1="770" x2="695" y2="785" marker-end="url(#openArrow)"/>
+    </g>
+
+    <!-- include 标签 -->
+    <g font-size="10.5" text-anchor="middle" fill="#000"
+       stroke="#ffffff" stroke-width="3" paint-order="stroke">
+      <text x="590" y="155">include</text>
+      <text x="590" y="178">include</text>
+
+      <text x="590" y="302">include</text>
+      <text x="590" y="322">include</text>
+      <text x="590" y="342">include</text>
+
+      <text x="590" y="452">include</text>
+      <text x="590" y="472">include</text>
+      <text x="590" y="492">include</text>
+
+      <text x="590" y="602">include</text>
+      <text x="590" y="622">include</text>
+      <text x="590" y="642">include</text>
+
+      <text x="590" y="755">include</text>
+      <text x="590" y="777">include</text>
+    </g>
+  </svg>
+
+  <p class="caption">图 2　管理端用例图</p>
+</div>
+</body>
+</html>
