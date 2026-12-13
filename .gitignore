@@ -13,6 +13,7 @@
 /admin-web/dist
 
 # Build artifacts and signing materials
+/.sign/
 *.hap
 *.hsp
 *.app

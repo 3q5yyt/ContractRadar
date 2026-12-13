@@ -108,6 +108,7 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     public void run(String... args) {
         ensureTemplateJsonColumn();
+        ensureLawArticleColumns();
         if (adminUserMapper.selectCount(null) == 0) {
             AdminUser admin = new AdminUser();
             admin.setUsername("admin");
@@ -234,6 +235,33 @@ public class DataInitializer implements CommandLineRunner {
                     || message.contains("already exists"))) {
                 throw new IllegalStateException("Unable to ensure contract_template.template_json exists", e);
             }
+        }
+    }
+
+    private void ensureLawArticleColumns() {
+        try (var connection = dataSource.getConnection();
+             var statement = connection.createStatement()) {
+            boolean mysql = connection.getMetaData().getDatabaseProductName().toLowerCase().contains("mysql");
+            String[] sqls = mysql
+                    ? new String[]{
+                        "ALTER TABLE law_article ADD COLUMN source_url VARCHAR(500) NULL",
+                        "ALTER TABLE law_article ADD COLUMN verified INT DEFAULT 0"}
+                    : new String[]{
+                        "ALTER TABLE law_article ADD COLUMN IF NOT EXISTS source_url VARCHAR(500)",
+                        "ALTER TABLE law_article ADD COLUMN IF NOT EXISTS verified INT DEFAULT 0"};
+            for (String sql : sqls) {
+                try {
+                    statement.execute(sql);
+                } catch (java.sql.SQLException e) {
+                    String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase();
+                    if (!(message.contains("duplicate column") || message.contains("duplicate field")
+                            || message.contains("already exists"))) {
+                        throw e;
+                    }
+                }
+            }
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("Unable to ensure law_article source columns exist", e);
         }
     }
 

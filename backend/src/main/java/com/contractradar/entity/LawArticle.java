@@ -16,6 +16,8 @@ public class LawArticle {
     private String content;
     private String keywords;
     private String effectiveDate;
+    private String sourceUrl;
+    private Integer verified;
     private Integer status;
     private LocalDateTime updatedAt;
 
@@ -65,6 +67,22 @@ public class LawArticle {
 
     public void setEffectiveDate(String effectiveDate) {
         this.effectiveDate = effectiveDate;
+    }
+
+    public String getSourceUrl() {
+        return sourceUrl;
+    }
+
+    public void setSourceUrl(String sourceUrl) {
+        this.sourceUrl = sourceUrl;
+    }
+
+    public Integer getVerified() {
+        return verified;
+    }
+
+    public void setVerified(Integer verified) {
+        this.verified = verified;
     }
 
     public Integer getStatus() {

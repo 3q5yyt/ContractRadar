@@ -19,6 +19,59 @@ const form = reactive({
   suggestion: '',
   status: 1,
 })
+const selectedRiskType = ref('')
+
+const RISK_PRESETS = [
+  {
+    riskType: '押金与租金',
+    keywords: '押金,不退,折旧费,涨租',
+    level: 'high',
+    explanation: '押金应优先抵扣实际损失，不能一律没收；单方涨租也应双方协商。',
+    suggestion: '改为押金在扣除实际损失后返还，租期内租金保持不变。',
+  },
+  {
+    riskType: '违约金',
+    keywords: '违约金,两个月租金,滞纳金',
+    level: 'high',
+    explanation: '押金不退再加两个月租金可能构成双重惩罚，违约金应与实际损失匹配。',
+    suggestion: '违约金调整为一个月租金，滞纳金降到合理比例。',
+  },
+  {
+    riskType: '维修责任',
+    keywords: '维修,设施,水管,电路',
+    level: 'high',
+    explanation: '房屋主体结构和自然损耗通常由出租人维修，不能全部转嫁给承租人。',
+    suggestion: '区分自然损耗与人为损坏，前者由房东承担。',
+  },
+  {
+    riskType: '转租与退租',
+    keywords: '转租,转借,押金不退',
+    level: 'medium',
+    explanation: '转租需经房东同意，但押金全部不退作为后果过重。',
+    suggestion: '未经同意转租可解除合同，押金按实际损失结算。',
+  },
+  {
+    riskType: '提前解约',
+    keywords: '提前解约,无责解约,卖房',
+    level: 'high',
+    explanation: '房东可无责解约而承租人高额赔偿，权利义务不对等。',
+    suggestion: '双方对等：提前 30 天通知，各承担一个月租金违约金。',
+  },
+  {
+    riskType: '免责与争议',
+    keywords: '免责,安全事故,管辖,法院',
+    level: 'medium',
+    explanation: '造成人身损害的免责条款可能无效；管辖约定应便于双方维权。',
+    suggestion: '按过错划分安全责任，争议由房屋所在地法院管辖。',
+  },
+  {
+    riskType: '居住安宁',
+    keywords: '噪音,扰民,作息,居住安宁',
+    level: 'low',
+    explanation: '夜间噪音、作息限制等约定不清可能影响正常居住，建议明确安静时段和违约责任。',
+    suggestion: '明确 22:00 至次日 7:00 的安静要求，约定合理提醒和整改期限。',
+  },
+]
 
 const levelOptions = [
   { label: '高风险', value: 'high' },
@@ -65,6 +118,7 @@ function resetForm() {
   form.explanation = ''
   form.suggestion = ''
   form.status = 1
+  selectedRiskType.value = ''
 }
 
 function openCreate() {
@@ -76,12 +130,36 @@ function openCreate() {
 function openEdit(row) {
   isEdit.value = true
   Object.assign(form, row)
+  selectedRiskType.value = RISK_PRESETS.some(preset => preset.riskType === row.riskType)
+    ? row.riskType
+    : '__custom__'
   dialogVisible.value = true
 }
 
+function onRiskTypeChange(value) {
+  if (value === '__custom__') {
+    form.riskType = ''
+    return
+  }
+  const preset = RISK_PRESETS.find(item => item.riskType === value)
+  if (!preset) return
+  form.riskType = preset.riskType
+  form.keywords = preset.keywords
+  form.level = preset.level
+  form.explanation = preset.explanation
+  form.suggestion = preset.suggestion
+}
+
 async function save() {
-  if (!form.riskType.trim()) {
-    ElMessage.warning('请输入风险类型')
+  if (selectedRiskType.value === '__custom__') {
+    if (!form.riskType.trim()) {
+      ElMessage.warning('请输入自定义风险类型')
+      return
+    }
+  } else if (selectedRiskType.value) {
+    form.riskType = selectedRiskType.value
+  } else {
+    ElMessage.warning('请选择风险类型')
     return
   }
   saving.value = true
@@ -181,7 +259,19 @@ onMounted(load)
     >
       <el-form label-width="90px">
         <el-form-item label="风险类型" required>
-          <el-input v-model="form.riskType" placeholder="例如：押金与租金" />
+          <el-select
+            v-model="selectedRiskType"
+            placeholder="请选择风险类型"
+            style="width: 100%"
+            @change="onRiskTypeChange"
+          >
+            <el-option v-for="preset in RISK_PRESETS" :key="preset.riskType" :label="preset.riskType" :value="preset.riskType" />
+            <el-option label="其他风险（自定义）" value="__custom__" />
+          </el-select>
+          <div class="field-hint">选择后自动填充关键词、等级、解释和修改建议，仍可继续修改。</div>
+        </el-form-item>
+        <el-form-item v-if="selectedRiskType === '__custom__'" label="自定义类型" required>
+          <el-input v-model="form.riskType" placeholder="请输入自定义风险类型" />
         </el-form-item>
         <el-form-item label="关键词">
           <el-input v-model="form.keywords" placeholder="多个关键词用英文逗号分隔" />
@@ -208,3 +298,7 @@ onMounted(load)
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.field-hint { width: 100%; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; margin-top: 4px; }
+</style>

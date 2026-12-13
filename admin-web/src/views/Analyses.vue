@@ -9,6 +9,9 @@ const analyses = ref([])
 const feedbacks = ref([])
 const detailVisible = ref(false)
 const current = ref(null)
+const laws = ref([])
+const currentResult = ref(null)
+const currentContract = ref(null)
 
 function formatTime(value) {
   if (!value) return '-'
@@ -25,15 +28,37 @@ function sourceText(source) {
   return source === 'api' ? 'AI 分析' : '本地分析'
 }
 
-function resultText(row) {
-  if (!row || !row.resultJson) return '暂无结构化结果'
+function parseJson(value) {
+  if (!value) return null
+  if (typeof value === 'object') return value
   try {
-    const parsed = JSON.parse(row.resultJson)
-    if (!parsed || Object.keys(parsed).length === 0) return '暂无结构化结果'
-    return JSON.stringify(parsed, null, 2)
+    return JSON.parse(value)
   } catch (error) {
-    return row.resultJson
+    return null
   }
+}
+
+function riskLevelLabel(level) {
+  return { high: '高风险', medium: '中风险', low: '低风险' }[level] || level
+}
+
+function riskLevelType(level) {
+  if (level === 'high') return 'danger'
+  if (level === 'medium') return 'warning'
+  return 'success'
+}
+
+function categoryColor(score) {
+  if (score >= 70) return '#ef4444'
+  if (score >= 40) return '#f59e0b'
+  return '#10b981'
+}
+
+function lawLabel(id) {
+  if (!id) return ''
+  const key = String(id).replace(/^law/i, '')
+  const law = laws.value.find(item => String(item.id) === key)
+  return law ? `${law.lawName}${law.articleNo}` : String(id)
 }
 
 async function loadAnalyses() {
@@ -44,10 +69,14 @@ async function loadFeedbacks() {
   feedbacks.value = await http.get('/admin/feedback')
 }
 
+async function loadLaws() {
+  laws.value = await http.get('/admin/laws')
+}
+
 async function loadAll() {
   loading.value = true
   try {
-    await Promise.all([loadAnalyses(), loadFeedbacks()])
+    await Promise.all([loadAnalyses(), loadFeedbacks(), loadLaws()])
   } catch (error) {
     // 拦截器已提示
   } finally {
@@ -57,6 +86,8 @@ async function loadAll() {
 
 function openDetail(row) {
   current.value = row
+  currentResult.value = parseJson(row.resultJson)
+  currentContract.value = parseJson(row.contractJson)
   detailVisible.value = true
 }
 
@@ -149,25 +180,97 @@ onMounted(loadAll)
       </el-tabs>
     </el-card>
 
-    <el-dialog v-model="detailVisible" title="分析记录详情" width="760px">
+    <el-dialog v-model="detailVisible" title="分析记录详情" width="min(960px, 96vw)" top="4vh" destroy-on-close>
       <template v-if="current">
-        <el-descriptions :column="2" border>
-          <el-descriptions-item label="合同名称">{{ current.contractName }}</el-descriptions-item>
-          <el-descriptions-item label="用户 ID">{{ current.userId }}</el-descriptions-item>
-          <el-descriptions-item label="安全分">{{ current.overallScore }}</el-descriptions-item>
-          <el-descriptions-item label="来源">{{ sourceText(current.source) }}</el-descriptions-item>
-          <el-descriptions-item label="高风险">{{ current.highCount }}</el-descriptions-item>
-          <el-descriptions-item label="中风险">{{ current.mediumCount }}</el-descriptions-item>
-          <el-descriptions-item label="低风险">{{ current.lowCount }}</el-descriptions-item>
-          <el-descriptions-item label="分析时间">{{ formatTime(current.createdAt) }}</el-descriptions-item>
-        </el-descriptions>
-        <div class="detail-block">
-          <div class="detail-label">总体结论</div>
-          <div class="detail-summary">{{ current.summary || '暂无结论' }}</div>
-        </div>
-        <div class="detail-block">
-          <div class="detail-label">结构化结果</div>
-          <pre class="result-json">{{ resultText(current) }}</pre>
+        <div class="detail-scroll">
+          <el-descriptions :column="2" border>
+            <el-descriptions-item label="合同名称">{{ current.contractName }}</el-descriptions-item>
+            <el-descriptions-item label="用户 ID">{{ current.userId }}</el-descriptions-item>
+            <el-descriptions-item label="安全分">{{ current.overallScore }}</el-descriptions-item>
+            <el-descriptions-item label="来源">{{ sourceText(current.source) }}</el-descriptions-item>
+            <el-descriptions-item label="高风险">{{ current.highCount }}</el-descriptions-item>
+            <el-descriptions-item label="中风险">{{ current.mediumCount }}</el-descriptions-item>
+            <el-descriptions-item label="低风险">{{ current.lowCount }}</el-descriptions-item>
+            <el-descriptions-item label="分析时间">{{ formatTime(current.createdAt) }}</el-descriptions-item>
+          </el-descriptions>
+
+          <div class="detail-block">
+            <div class="detail-label">总体结论</div>
+            <div class="detail-summary">{{ current.summary || '暂无结论' }}</div>
+          </div>
+
+          <div class="detail-block">
+            <div class="detail-label">合同原文</div>
+            <template v-if="currentContract">
+              <div class="contract-meta">
+                <span><b>合同名称：</b>{{ currentContract.name || current.contractName }}</span>
+                <span v-if="currentContract.parties"><b>当事人：</b>{{ currentContract.parties }}</span>
+                <span v-if="currentContract.address"><b>地址：</b>{{ currentContract.address }}</span>
+                <span v-if="currentContract.signedDate"><b>签订日期：</b>{{ currentContract.signedDate }}</span>
+              </div>
+              <div v-if="currentContract.clauses && currentContract.clauses.length" class="clause-list">
+                <div v-for="clause in currentContract.clauses" :key="clause.id" class="clause-item">
+                  <div class="clause-title">{{ clause.title }}</div>
+                  <div class="clause-text">{{ clause.text }}</div>
+                </div>
+              </div>
+              <el-empty v-else description="合同没有可展示的条款" :image-size="60" />
+            </template>
+            <el-alert v-else title="该记录未保存合同原文，可能是旧版本记录。" type="info" :closable="false" />
+          </div>
+
+          <div class="detail-block">
+            <div class="detail-label">分析结果</div>
+            <template v-if="currentResult">
+              <div v-if="currentResult.categoryScores && currentResult.categoryScores.length" class="score-row">
+                <div v-for="item in currentResult.categoryScores" :key="item.name" class="score-item">
+                  <span class="score-name">{{ item.name }}</span>
+                  <el-progress
+                    :percentage="item.score"
+                    :stroke-width="8"
+                    :color="categoryColor(item.score)"
+                    :show-text="false"
+                  />
+                  <span class="score-val">{{ item.score }}</span>
+                </div>
+              </div>
+
+              <div v-if="currentResult.risks && currentResult.risks.length" class="risk-list">
+                <div v-for="risk in currentResult.risks" :key="risk.id" class="risk-item">
+                  <div class="risk-head">
+                    <el-tag :type="riskLevelType(risk.level)" size="small">
+                      {{ riskLevelLabel(risk.level) }}
+                    </el-tag>
+                    <strong>{{ risk.title || risk.riskType || '风险条款' }}</strong>
+                    <span v-if="risk.scoreImpact" class="risk-impact">风险影响 {{ risk.scoreImpact }}</span>
+                  </div>
+                  <div class="risk-meta">
+                    <span v-if="risk.riskType">类型：{{ risk.riskType }}</span>
+                    <span v-if="risk.clauseTitle">条款：{{ risk.clauseTitle }}</span>
+                  </div>
+                  <div v-if="risk.clauseText" class="risk-text"><b>原条款：</b>{{ risk.clauseText }}</div>
+                  <div v-if="risk.reason" class="risk-text"><b>风险原因：</b>{{ risk.reason }}</div>
+                  <div v-if="risk.consequence" class="risk-text"><b>可能后果：</b>{{ risk.consequence }}</div>
+                  <div v-if="risk.suggestion" class="risk-text"><b>修改建议：</b>{{ risk.suggestion }}</div>
+                  <div v-if="risk.revisedClause" class="risk-text"><b>建议改为：</b>{{ risk.revisedClause }}</div>
+                  <div v-if="risk.legalBasisIds && risk.legalBasisIds.length" class="risk-laws">
+                    <b>法律依据：</b>
+                    <el-tag v-for="lawId in risk.legalBasisIds" :key="lawId" size="small" type="info" class="law-tag">
+                      {{ lawLabel(lawId) }}
+                    </el-tag>
+                  </div>
+                  <div v-if="risk.negotiation && risk.negotiation.length" class="risk-negotiation">
+                    <b>谈判话术：</b>
+                    <span v-for="(item, index) in risk.negotiation" :key="index" class="negotiation-item">
+                      [{{ item.tone }}] {{ item.text }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <el-empty v-else description="该合同未识别出风险条款" :image-size="60" />
+            </template>
+            <el-alert v-else title="该记录没有可解析的分析结果。" type="info" :closable="false" />
+          </div>
         </div>
       </template>
     </el-dialog>
@@ -175,6 +278,12 @@ onMounted(loadAll)
 </template>
 
 <style scoped>
+.detail-scroll {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
 .detail-block {
   margin-top: 18px;
 }
@@ -195,15 +304,142 @@ onMounted(loadAll)
   padding: 12px 14px;
 }
 
-.result-json {
-  margin: 0;
-  max-height: 260px;
-  overflow: auto;
-  background: #0f172a;
-  color: #dbeafe;
+.contract-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 12px 14px;
   border-radius: 10px;
-  padding: 14px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.clause-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.clause-item {
+  padding: 8px 12px;
+  border-left: 3px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.clause-title {
+  margin-bottom: 4px;
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.clause-text {
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+.score-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(260px, 1fr));
+  gap: 8px 18px;
+  margin-bottom: 14px;
+}
+
+.score-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-name {
+  flex: none;
+  width: 90px;
+  color: #475569;
   font-size: 12px;
+}
+
+.score-item :deep(.el-progress) {
+  flex: 1;
+}
+
+.score-val {
+  width: 32px;
+  text-align: right;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.risk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.risk-item {
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.risk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.risk-impact {
+  margin-left: auto;
+  color: #b45309;
+  font-size: 12px;
+}
+
+.risk-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 6px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.risk-text {
+  margin-top: 4px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.risk-laws {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: #475569;
+  font-size: 13px;
+}
+
+.law-tag {
+  margin-left: 4px;
+}
+
+.risk-negotiation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.negotiation-item {
   line-height: 1.6;
 }
 </style>

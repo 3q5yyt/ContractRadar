@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS law_article (
     content TEXT,
     keywords VARCHAR(255),
     effective_date VARCHAR(32),
+    source_url VARCHAR(500),
+    verified INT DEFAULT 0,
     status INT DEFAULT 1,
     updated_at DATETIME
 );

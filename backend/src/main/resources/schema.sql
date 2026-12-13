@@ -51,9 +51,14 @@ CREATE TABLE IF NOT EXISTS law_article (
     content TEXT,
     keywords VARCHAR(255),
     effective_date VARCHAR(32),
+    source_url VARCHAR(500),
+    verified INT DEFAULT 0,
     status INT DEFAULT 1,
     updated_at DATETIME
 );
+
+ALTER TABLE law_article ADD COLUMN IF NOT EXISTS source_url VARCHAR(500);
+ALTER TABLE law_article ADD COLUMN IF NOT EXISTS verified INT DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS analysis_record (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
